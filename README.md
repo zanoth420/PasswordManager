@@ -1,7 +1,17 @@
-# Tauri + React + Typescript
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+# Important Commands
 
-## Recommended IDE Setup
+Run Rust tests:
+```powershell
+cargo test --manifest-path src-tauri/Cargo.toml
+```
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+Start the desktop application in development mode:
+```powershell
+npm run tauri dev
+```
+
+Check Rust code for compilation errors:
+```powershell
+cargo check --manifest-path src-tauri/Cargo.toml
+```
