@@ -1,8 +1,9 @@
 
 use password_manager_lib::{
     database::initialize_schema,
-    vault::create_vault,
+    vault::{create_vault, unlock_vault},
 };
+
 use rusqlite::Connection;
 
 // Creates a fresh temporary database for each test.
@@ -89,4 +90,94 @@ fn empty_master_password_is_rejected() {
         .unwrap();
 
     assert_eq!(vault_count, 0);
+}
+
+
+#[test]
+fn vault_unlocks_with_correct_password() {
+    let mut connection = create_test_database();
+
+    let created = create_vault(
+        &mut connection,
+        b"correct-password",
+    )
+    .unwrap();
+
+    let unlocked = unlock_vault(
+        &connection,
+        &created.vault_id,
+        b"correct-password",
+    )
+    .unwrap();
+
+    // Unlocking must recover the exact same DEK.
+    assert_eq!(&*created.vault_key, &*unlocked);
+}
+
+#[test]
+fn vault_rejects_wrong_password() {
+    let mut connection = create_test_database();
+
+    let created = create_vault(
+        &mut connection,
+        b"correct-password",
+    )
+    .unwrap();
+
+    let result = unlock_vault(
+        &connection,
+        &created.vault_id,
+        b"wrong-password",
+    );
+
+    assert!(matches!(
+        result,
+        Err(password_manager_lib::vault::VaultError::AuthenticationFailed)
+    ));
+}
+
+#[test]
+fn vault_rejects_unknown_vault_id() {
+    let connection = create_test_database();
+
+    let result = unlock_vault(
+        &connection,
+        "nonexistent-vault",
+        b"some-password",
+    );
+
+    assert!(matches!(
+        result,
+        Err(password_manager_lib::vault::VaultError::AuthenticationFailed)
+    ));
+}
+
+#[test]
+fn vault_rejects_tampered_wrapped_key() {
+    let mut connection = create_test_database();
+
+    let created = create_vault(
+        &mut connection,
+        b"correct-password",
+    )
+    .unwrap();
+
+    // Simulate someone modifying the encrypted key in the database.
+    connection
+        .execute(
+            "UPDATE vault_keys SET wrapped_key = zeroblob(48) WHERE vault_id = ?1",
+            [&created.vault_id],
+        )
+        .unwrap();
+
+    let result = unlock_vault(
+        &connection,
+        &created.vault_id,
+        b"correct-password",
+    );
+
+    assert!(matches!(
+        result,
+        Err(password_manager_lib::vault::VaultError::AuthenticationFailed)
+    ));
 }

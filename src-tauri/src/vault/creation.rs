@@ -21,6 +21,9 @@ use crate::crypto::CryptoError;
 // Errors that can occur while creating a vault.
 #[derive(Debug, thiserror::Error)]
 pub enum VaultError {
+    #[error("Vault authentication failed")]
+    AuthenticationFailed,
+
     #[error("Master password cannot be empty")]
     EmptyMasterPassword,
 
@@ -29,6 +32,8 @@ pub enum VaultError {
 
     #[error("Database operation failed: {0}")]
     Database(#[from] rusqlite::Error),
+
+    
 }
 
 // Contains the result of creating a vault.
