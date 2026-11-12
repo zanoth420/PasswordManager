@@ -1,7 +1,9 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 
+pub mod crypto;
 pub mod database;
 pub mod state;
+pub mod vault;
 
 use std::sync::Mutex;
 use tauri::Manager;
