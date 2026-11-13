@@ -1,6 +1,6 @@
 
 use std::sync::Mutex;
-
+use rusqlite::OptionalExtension;
 use tauri::{Manager, State};
 use zeroize::Zeroizing;
 
@@ -82,6 +82,223 @@ fn is_vault_unlocked(state: State<'_, AppState>) -> Result<bool, String> {
     Ok(active_session.is_some())
 }
 
+/// Returns the existing vault ID, or None if no vault has been created.
+#[tauri::command]
+fn get_existing_vault(
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let connection = state
+        .database
+        .lock()
+        .map_err(|_| "Database is unavailable".to_string())?;
+
+    connection
+        .query_row(
+            "SELECT id FROM vaults ORDER BY created_at ASC LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|_| "Unable to check for an existing vault.".to_string())
+}
+
+/// Creates the first vault and immediately unlocks it.
+#[tauri::command]
+fn create_vault(
+    state: State<'_, AppState>,
+    master_password: String,
+) -> Result<String, String> {
+    // Keep the password in a zeroizing buffer for this operation.
+    let master_password = Zeroizing::new(master_password);
+
+    // Follow the same lock order used by the other vault commands.
+    let mut active_session = state
+        .vault_session
+        .lock()
+        .map_err(|_| "Vault session is unavailable".to_string())?;
+
+    if active_session.is_some() {
+        return Err("A vault is already unlocked.".into());
+    }
+
+    let mut connection = state
+        .database
+        .lock()
+        .map_err(|_| "Database is unavailable".to_string())?;
+
+    // This initial version supports one vault in the application UI.
+    let existing_vault: Option<String> = connection
+        .query_row(
+            "SELECT id FROM vaults LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|_| "Unable to check existing vault.".to_string())?;
+
+    if existing_vault.is_some() {
+        return Err("A vault already exists. Unlock it instead.".into());
+    }
+
+    // Create the vault and receive its generated encryption key.
+    let created = crate::vault::create_vault(
+        &mut connection,
+        master_password.as_bytes(),
+    )
+    .map_err(|_| "Unable to create vault.".to_string())?;
+
+    let vault_id = created.vault_id.clone();
+
+    // Keep the encryption key inside the Rust session.
+    *active_session = Some(state::VaultSession::new(
+        created.vault_id,
+        created.vault_key,
+    ));
+
+    // Only the vault ID is returned to React.
+    Ok(vault_id)
+}
+
+/// Creates a new encrypted credential in the active vault.
+#[tauri::command]
+fn create_credential(
+    state: State<'_, AppState>,
+    credential: credentials::Credential,
+) -> Result<String, String> {
+    // Always acquire locks in this order: session, then database.
+    let active_session = state
+        .vault_session
+        .lock()
+        .map_err(|_| "Vault session is unavailable".to_string())?;
+
+    let session = active_session
+        .as_ref()
+        .ok_or_else(|| "Unlock the vault first.".to_string())?;
+
+    let connection = state
+        .database
+        .lock()
+        .map_err(|_| "Database is unavailable".to_string())?;
+
+    crate::credentials::create_credential(
+        &connection,
+        session,
+        &credential,
+    )
+    .map_err(|_| "Unable to save credential.".to_string())
+}
+
+/// Returns safe summaries for the active vault.
+/// Passwords and notes are not included.
+#[tauri::command]
+fn list_credentials(
+    state: State<'_, AppState>,
+) -> Result<Vec<credentials::CredentialSummary>, String> {
+    let active_session = state
+        .vault_session
+        .lock()
+        .map_err(|_| "Vault session is unavailable".to_string())?;
+
+    let session = active_session
+        .as_ref()
+        .ok_or_else(|| "Unlock the vault first.".to_string())?;
+
+    let connection = state
+        .database
+        .lock()
+        .map_err(|_| "Database is unavailable".to_string())?;
+
+    crate::credentials::list_credentials(&connection, session)
+        .map_err(|_| "Unable to load credentials.".to_string())
+}
+
+/// Retrieves and decrypts one credential when it is opened.
+#[tauri::command]
+fn get_credential(
+    state: State<'_, AppState>,
+    credential_id: String,
+) -> Result<credentials::Credential, String> {
+    let active_session = state
+        .vault_session
+        .lock()
+        .map_err(|_| "Vault session is unavailable".to_string())?;
+
+    let session = active_session
+        .as_ref()
+        .ok_or_else(|| "Unlock the vault first.".to_string())?;
+
+    let connection = state
+        .database
+        .lock()
+        .map_err(|_| "Database is unavailable".to_string())?;
+
+    crate::credentials::get_credential(
+        &connection,
+        session,
+        &credential_id,
+    )
+    .map_err(|_| "Unable to retrieve credential.".to_string())
+}
+
+/// Updates and re-encrypts an existing credential.
+#[tauri::command]
+fn update_credential(
+    state: State<'_, AppState>,
+    credential_id: String,
+    credential: credentials::Credential,
+) -> Result<(), String> {
+    let active_session = state
+        .vault_session
+        .lock()
+        .map_err(|_| "Vault session is unavailable".to_string())?;
+
+    let session = active_session
+        .as_ref()
+        .ok_or_else(|| "Unlock the vault first.".to_string())?;
+
+    let connection = state
+        .database
+        .lock()
+        .map_err(|_| "Database is unavailable".to_string())?;
+
+    crate::credentials::update_credential(
+        &connection,
+        session,
+        &credential_id,
+        &credential,
+    )
+    .map_err(|_| "Unable to update credential.".to_string())
+}
+
+/// Deletes a credential belonging to the active vault.
+#[tauri::command]
+fn delete_credential(
+    state: State<'_, AppState>,
+    credential_id: String,
+) -> Result<(), String> {
+    let active_session = state
+        .vault_session
+        .lock()
+        .map_err(|_| "Vault session is unavailable".to_string())?;
+
+    let session = active_session
+        .as_ref()
+        .ok_or_else(|| "Unlock the vault first.".to_string())?;
+
+    let connection = state
+        .database
+        .lock()
+        .map_err(|_| "Database is unavailable".to_string())?;
+
+    crate::credentials::delete_credential(
+        &connection,
+        session,
+        &credential_id,
+    )
+    .map_err(|_| "Unable to delete credential.".to_string())
+}
+
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -101,7 +318,14 @@ pub fn run() {
             greet,
             unlock_vault,
             lock_vault,
-            is_vault_unlocked
+            create_vault,
+            get_existing_vault,
+            is_vault_unlocked,
+            create_credential,
+            list_credentials,
+            get_credential,
+            update_credential,
+            delete_credential
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
