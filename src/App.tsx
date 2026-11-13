@@ -2,13 +2,15 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
+import AuthScreen from "./screens/AuthScreen";
+import LoadingScreen from "./screens/LoadingScreen";
+import VaultScreen from "./screens/VaultScreen";
+import CredentialDetailsScreen from "./screens/CredentialDetailsScreen";
+import type {
+  Credential,
+  CredentialSummary,
+} from "./types/credential";
 
-type CredentialSummary = {
-  id: string;
-  title: string;
-  website: string | null;
-  username: string | null;
-};
 
 type Screen = "loading" | "create" | "unlock" | "vault";
 
@@ -20,11 +22,36 @@ function App() {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [credentials, setCredentials] = useState<CredentialSummary[]>([]);
+
+  // Stores the credential currently opened by the user.
+  const [selectedCredential, setSelectedCredential] =
+    useState<Credential | null>(null);
+
+  // Controls whether the selected password is visible.
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Tracks which credential is currently being fetched.
+  const [openingCredentialId, setOpeningCredentialId] =
+    useState<string | null>(null);
+
   const [search, setSearch] = useState("");
+
+  // Controls whether the add-credential form is visible.
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  // Holds the credential currently being entered.
+  const [newCredential, setNewCredential] = useState<Credential>({
+    title: "",
+    website: "",
+    username: "",
+    password: "",
+    notes: "",
+  });
+
+  const [savingCredential, setSavingCredential] = useState(false);
 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
   // Check whether a vault already exists when the application starts.
   useEffect(() => {
     async function checkVault() {
@@ -118,177 +145,178 @@ function App() {
       await invoke("lock_vault");
 
       setCredentials([]);
+      // Clear decrypted credential details when locking.
+      setSelectedCredential(null);
+      setShowPassword(false);
       setPassword("");
       setConfirmPassword("");
       setSearch("");
       setError("");
+      setNewCredential({
+        title: "",
+        website: "",
+        username: "",
+        password: "",
+        notes: "",
+      });
+      setShowAddForm(false);
       setScreen("unlock");
     } catch {
       setError("Unable to lock the vault.");
     }
   }
 
-  const filteredCredentials = credentials.filter((item) => {
-    const query = search.toLowerCase();
+  async function handleOpenCredential(id: string) {
+  setError("");
+  setShowPassword(false);
+  setOpeningCredentialId(id);
 
-    return (
-      item.title.toLowerCase().includes(query) ||
-      (item.website ?? "").toLowerCase().includes(query) ||
-      (item.username ?? "").toLowerCase().includes(query)
+  try {
+    // Fetch and decrypt only the credential the user selected.
+    const result = await invoke<Credential>("get_credential", {
+      credentialId: id,
+    });
+
+    setSelectedCredential(result);
+  } catch (err) {
+    setError(
+      typeof err === "string"
+        ? err
+        : "Unable to open this credential."
     );
-  });
+  } finally {
+    setOpeningCredentialId(null);
+  }
+}
+
+function handleBackToList() {
+  // Clear decrypted data when leaving the details screen.
+  setSelectedCredential(null);
+  setShowPassword(false);
+  setError("");
+}
+
+  async function handleCreateCredential(event: React.FormEvent) {
+  event.preventDefault();
+  setError("");
+
+  const title = newCredential.title.trim();
+
+  if (!title) {
+    setError("Please enter a title.");
+    return;
+  }
+
+  if (!newCredential.password) {
+    setError("Please enter a password.");
+    return;
+  }
+
+  setSavingCredential(true);
+
+  try {
+    // Send the credential to Rust for encryption and database storage.
+    await invoke<string>("create_credential", {
+      credential: {
+        ...newCredential,
+        title,
+        website: newCredential.website?.trim() || null,
+        username: newCredential.username?.trim() || null,
+        notes: newCredential.notes?.trim() || null,
+      },
+    });
+
+    // Refresh the credential list after saving.
+    const result = await invoke<CredentialSummary[]>("list_credentials");
+    setCredentials(result);
+
+    // Clear sensitive form data after a successful save.
+    setNewCredential({
+      title: "",
+      website: "",
+      username: "",
+      password: "",
+      notes: "",
+    });
+
+    setShowAddForm(false);
+  } catch (err) {
+    setError(
+      typeof err === "string"
+        ? err
+        : "Unable to save the credential."
+    );
+  } finally {
+    setSavingCredential(false);
+  }
+}
+
 
   if (screen === "loading") {
-    return (
-      <main className="app-shell centered">
-        <div className="brand">
-          <span className="brand-icon">◆</span>
-          <span>Vault</span>
-        </div>
-        <p className="muted">Loading your vault...</p>
-      </main>
-    );
+    return <LoadingScreen />;
   }
 
-  if (screen === "create" || screen === "unlock") {
-    const isCreating = screen === "create";
-
-    return (
-      <main className="app-shell centered">
-        <section className="auth-panel">
-          <div className="brand">
-            <span className="brand-icon">◆</span>
-            <span>Vault</span>
-          </div>
-
-          <div className="auth-heading">
-            <h1>{isCreating ? "Create your vault" : "Welcome back"}</h1>
-            <p>
-              {isCreating
-                ? "Choose a master password to protect your credentials."
-                : "Enter your master password to unlock your vault."}
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="auth-form">
-            <label htmlFor="master-password">
-              Master password
-            </label>
-
-            <input
-              id="master-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your master password"
-              autoComplete={isCreating ? "new-password" : "current-password"}
-              autoFocus
-              disabled={busy}
-            />
-
-            {isCreating && (
-              <>
-                <label htmlFor="confirm-password">
-                  Confirm master password
-                </label>
-
-                <input
-                  id="confirm-password"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter your master password"
-                  autoComplete="new-password"
-                  disabled={busy}
-                />
-              </>
-            )}
-
-            {error && <p className="error-message">{error}</p>}
-
-            <button className="primary-button" disabled={busy}>
-              {busy
-                ? "Please wait..."
-                : isCreating
-                  ? "Create vault"
-                  : "Unlock vault"}
-            </button>
-          </form>
-
-          <p className="security-note">
-            <span>●</span> Your data stays on this device.
-          </p>
-        </section>
-      </main>
-    );
-  }
+if (screen === "create" || screen === "unlock") {
+  return (
+    <AuthScreen
+      isCreating={screen === "create"}
+      password={password}
+      confirmPassword={confirmPassword}
+      error={error}
+      busy={busy}
+      onPasswordChange={setPassword}
+      onConfirmPasswordChange={setConfirmPassword}
+      onSubmit={handleSubmit}
+    />
+  );
+}
+  // Show the details screen when a credential is selected.
+if (selectedCredential) {
+  return (
+    <CredentialDetailsScreen
+      credential={selectedCredential}
+      showPassword={showPassword}
+      onTogglePassword={() =>
+        setShowPassword((current) => !current)
+      }
+      onBack={handleBackToList}
+      onLock={handleLock}
+    />
+  );
+}  
 
   return (
-    <main className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand-icon">◆</span>
-          <span>Vault</span>
-        </div>
+  <VaultScreen
+    credentials={credentials}
+    search={search}
+    error={error}
+    showAddForm={showAddForm}
+    newCredential={newCredential}
+    savingCredential={savingCredential}
+    openingCredentialId={openingCredentialId}
+    onSearchChange={setSearch}
+    onLock={handleLock}
+    onAddClick={() => {
+      setError("");
+      setShowAddForm(true);
+    }}
+    onCredentialChange={setNewCredential}
+    onCreateCredential={handleCreateCredential}
+    onCancelAdd={() => {
+      setNewCredential({
+        title: "",
+        website: "",
+        username: "",
+        password: "",
+        notes: "",
+      });
+      setShowAddForm(false);
+      setError("");
+    }}
+    onOpenCredential={handleOpenCredential}
+  />
 
-        <button className="lock-button" onClick={handleLock}>
-          Lock vault
-        </button>
-      </header>
-
-      <section className="vault-content">
-        <div className="page-heading">
-          <div>
-            <h1>My passwords</h1>
-            <p>Your saved credentials</p>
-          </div>
-
-          <span className="credential-count">
-            {credentials.length} saved
-          </span>
-        </div>
-
-        <input
-          className="search-input"
-          type="search"
-          placeholder="Search credentials..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-
-        {error && <p className="error-message">{error}</p>}
-
-        {filteredCredentials.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-icon">◆</div>
-            <h2>
-              {search ? "No matching credentials" : "Your vault is empty"}
-            </h2>
-            <p>
-              {search
-                ? "Try a different search term."
-                : "Your saved credentials will appear here."}
-            </p>
-          </div>
-        ) : (
-          <div className="credential-list">
-            {filteredCredentials.map((item) => (
-              <article className="credential-card" key={item.id}>
-                <div className="credential-icon">◆</div>
-
-                <div className="credential-info">
-                  <h2>{item.title}</h2>
-                  <p>{item.website || item.username || "No details"}</p>
-                </div>
-
-                <span className="card-arrow">›</span>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-    </main>
-  );
+);
 }
 
 export default App;
