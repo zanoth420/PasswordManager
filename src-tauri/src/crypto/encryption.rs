@@ -1,8 +1,8 @@
 use chacha20poly1305::{
-    aead::{Aead, KeyInit, Payload},
     XChaCha20Poly1305, XNonce,
+    aead::{Aead, KeyInit, Payload},
 };
-use rand::{rngs::OsRng, RngCore};
+use rand::{RngCore, rngs::OsRng};
 use zeroize::Zeroizing;
 
 use super::{CryptoError, KEY_SIZE};
@@ -31,8 +31,8 @@ pub fn encrypt_vault_key(
     vault_id: &str,
     key_slot: &str,
 ) -> Result<([u8; NONCE_SIZE], Vec<u8>), CryptoError> {
-    let cipher = XChaCha20Poly1305::new_from_slice(wrapping_key)
-        .map_err(|_| CryptoError::Encryption)?;
+    let cipher =
+        XChaCha20Poly1305::new_from_slice(wrapping_key).map_err(|_| CryptoError::Encryption)?;
 
     let mut nonce = [0u8; NONCE_SIZE];
     OsRng.fill_bytes(&mut nonce);
@@ -60,8 +60,8 @@ pub fn decrypt_vault_key(
     vault_id: &str,
     key_slot: &str,
 ) -> Result<Zeroizing<[u8; KEY_SIZE]>, CryptoError> {
-    let cipher = XChaCha20Poly1305::new_from_slice(wrapping_key)
-        .map_err(|_| CryptoError::Decryption)?;
+    let cipher =
+        XChaCha20Poly1305::new_from_slice(wrapping_key).map_err(|_| CryptoError::Decryption)?;
 
     let aad = build_aad(vault_id, key_slot);
 

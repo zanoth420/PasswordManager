@@ -1,16 +1,9 @@
-
 use rusqlite::{Connection, OptionalExtension};
 use zeroize::Zeroizing;
 
 use crate::crypto::{
-    decrypt_vault_key,
-    derive_wrapping_key,
-    KEY_SIZE,
-    SALT_SIZE,
-    NONCE_SIZE,
-    ARGON2_MEMORY_COST,
-    ARGON2_ITERATIONS,
-    ARGON2_PARALLELISM,
+    ARGON2_ITERATIONS, ARGON2_MEMORY_COST, ARGON2_PARALLELISM, KEY_SIZE, NONCE_SIZE, SALT_SIZE,
+    decrypt_vault_key, derive_wrapping_key,
 };
 
 use super::VaultError;
@@ -59,15 +52,8 @@ pub fn unlock_vault(
         .optional()?
         .ok_or(VaultError::AuthenticationFailed)?;
 
-    let (
-        key_slot,
-        salt_bytes,
-        nonce_bytes,
-        wrapped_key,
-        memory_cost,
-        iterations,
-        parallelism,
-    ) = key_record;
+    let (key_slot, salt_bytes, nonce_bytes, wrapped_key, memory_cost, iterations, parallelism) =
+        key_record;
 
     // Reject unsupported or modified Argon2 settings.
     // This also prevents untrusted database values from requesting
@@ -94,12 +80,6 @@ pub fn unlock_vault(
 
     // Authentication succeeds only if the password and authenticated
     // metadata are correct.
-    decrypt_vault_key(
-        &wrapped_key,
-        &nonce,
-        &wrapping_key,
-        vault_id,
-        &key_slot,
-    )
-    .map_err(|_| VaultError::AuthenticationFailed)
+    decrypt_vault_key(&wrapped_key, &nonce, &wrapping_key, vault_id, &key_slot)
+        .map_err(|_| VaultError::AuthenticationFailed)
 }

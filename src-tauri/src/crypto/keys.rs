@@ -1,5 +1,5 @@
 use argon2::{Algorithm, Argon2, Params, Version};
-use rand::{rngs::OsRng, RngCore};
+use rand::{RngCore, rngs::OsRng};
 use zeroize::Zeroizing;
 
 use super::CryptoError;
@@ -38,11 +38,7 @@ pub fn derive_wrapping_key(
     )
     .map_err(|_| CryptoError::KeyDerivation)?;
 
-    let argon2 = Argon2::new(
-        Algorithm::Argon2id,
-        Version::V0x13,
-        params,
-    );
+    let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
 
     let mut wrapping_key = Zeroizing::new([0u8; KEY_SIZE]);
 

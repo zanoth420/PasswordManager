@@ -1,19 +1,23 @@
-
 use chacha20poly1305::{
-    aead::{Aead, KeyInit, Payload},
     XChaCha20Poly1305, XNonce,
+    aead::{Aead, KeyInit, Payload},
 };
-use rand::{rngs::OsRng, RngCore};
+use rand::{RngCore, rngs::OsRng};
 use zeroize::Zeroizing;
 
+use super::{Credential, MAX_SERIALIZED_CREDENTIAL_BYTES};
 use crate::crypto::{KEY_SIZE, NONCE_SIZE};
-use super::Credential;
+
+const AEAD_TAG_SIZE: usize = 16;
 
 /// Errors returned by credential encryption and decryption.
 #[derive(Debug, thiserror::Error)]
 pub enum CredentialCryptoError {
     #[error("Credential serialization failed")]
     Serialization,
+
+    #[error("Credential validation failed")]
+    InvalidCredential,
 
     #[error("Credential encryption failed")]
     Encryption,
@@ -23,15 +27,11 @@ pub enum CredentialCryptoError {
 }
 
 /// Builds authenticated metadata associated with this credential.
-///
-/// AAD is not encrypted, but authentication ensures the ciphertext
-/// cannot be moved to another vault or credential ID undetected.
 fn build_aad(vault_id: &str, credential_id: &str) -> Vec<u8> {
     let mut aad = Vec::new();
 
     aad.extend_from_slice(b"PasswordManager|Credential|v1|");
 
-    // Length prefixes prevent ambiguous combinations of identifiers.
     aad.extend_from_slice(&(vault_id.len() as u64).to_be_bytes());
     aad.extend_from_slice(vault_id.as_bytes());
 
@@ -42,25 +42,27 @@ fn build_aad(vault_id: &str, credential_id: &str) -> Vec<u8> {
 }
 
 /// Serializes and encrypts one credential record.
-///
-/// Returns the randomly generated nonce and encrypted data.
 pub fn encrypt_credential(
     credential: &Credential,
     vault_key: &[u8; KEY_SIZE],
     vault_id: &str,
     credential_id: &str,
 ) -> Result<([u8; NONCE_SIZE], Vec<u8>), CredentialCryptoError> {
+    credential
+        .validate()
+        .map_err(|_| CredentialCryptoError::InvalidCredential)?;
+
     let cipher = XChaCha20Poly1305::new_from_slice(vault_key)
         .map_err(|_| CredentialCryptoError::Encryption)?;
 
-    // Convert the credential into JSON bytes before encryption.
-    // Zeroizing clears this temporary serialized buffer when dropped.
     let plaintext = Zeroizing::new(
-        serde_json::to_vec(credential)
-            .map_err(|_| CredentialCryptoError::Serialization)?,
+        serde_json::to_vec(credential).map_err(|_| CredentialCryptoError::Serialization)?,
     );
 
-    // Every encryption operation gets a fresh random nonce.
+    if plaintext.len() > MAX_SERIALIZED_CREDENTIAL_BYTES {
+        return Err(CredentialCryptoError::InvalidCredential);
+    }
+
     let mut nonce = [0u8; NONCE_SIZE];
     OsRng.fill_bytes(&mut nonce);
 
@@ -87,12 +89,15 @@ pub fn decrypt_credential(
     vault_id: &str,
     credential_id: &str,
 ) -> Result<Credential, CredentialCryptoError> {
+    if ciphertext.len() > MAX_SERIALIZED_CREDENTIAL_BYTES + AEAD_TAG_SIZE {
+        return Err(CredentialCryptoError::Decryption);
+    }
+
     let cipher = XChaCha20Poly1305::new_from_slice(vault_key)
         .map_err(|_| CredentialCryptoError::Decryption)?;
 
     let aad = build_aad(vault_id, credential_id);
 
-    // Authentication happens during decryption.
     let plaintext = Zeroizing::new(
         cipher
             .decrypt(
@@ -105,7 +110,16 @@ pub fn decrypt_credential(
             .map_err(|_| CredentialCryptoError::Decryption)?,
     );
 
-    // Reconstruct the original credential from the decrypted JSON.
-    serde_json::from_slice(&plaintext)
-        .map_err(|_| CredentialCryptoError::Decryption)
+    if plaintext.len() > MAX_SERIALIZED_CREDENTIAL_BYTES {
+        return Err(CredentialCryptoError::Decryption);
+    }
+
+    let credential: Credential =
+        serde_json::from_slice(&plaintext).map_err(|_| CredentialCryptoError::Decryption)?;
+
+    credential
+        .validate()
+        .map_err(|_| CredentialCryptoError::Decryption)?;
+
+    Ok(credential)
 }

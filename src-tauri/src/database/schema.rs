@@ -44,7 +44,7 @@ pub fn initialize_schema(connection: &Connection) -> Result<(), DatabaseError> {
 
         CREATE INDEX IF NOT EXISTS idx_credentials_vault_id
             ON credentials(vault_id);
-        "
+        ",
     )?;
 
     Ok(())

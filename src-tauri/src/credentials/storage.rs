@@ -1,18 +1,13 @@
-
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
 use crate::crypto::NONCE_SIZE;
 use crate::state::VaultSession;
 
 use super::{
-    decrypt_credential,
-    encrypt_credential,
-    Credential,
-    CredentialCryptoError,
-    CredentialSummary,
+    Credential, CredentialCryptoError, CredentialSummary, decrypt_credential, encrypt_credential,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -91,12 +86,7 @@ pub fn get_credential(
             WHERE id = ?1 AND vault_id = ?2
             ",
             params![credential_id, session.vault_id()],
-            |row| {
-                Ok((
-                    row.get::<_, Vec<u8>>(0)?,
-                    row.get::<_, Vec<u8>>(1)?,
-                ))
-            },
+            |row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, Vec<u8>>(1)?)),
         )
         .optional()?
         .ok_or(CredentialStorageError::NotFound)?;
@@ -134,16 +124,13 @@ pub fn list_credentials(
         ",
     )?;
 
-    let rows = statement.query_map(
-        [session.vault_id()],
-        |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, Vec<u8>>(1)?,
-                row.get::<_, Vec<u8>>(2)?,
-            ))
-        },
-    )?;
+    let rows = statement.query_map([session.vault_id()], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, Vec<u8>>(1)?,
+            row.get::<_, Vec<u8>>(2)?,
+        ))
+    })?;
 
     // Collect database rows before decrypting them.
     let encrypted_records: Vec<_> = rows.collect::<Result<_, _>>()?;

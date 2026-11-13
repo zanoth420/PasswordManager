@@ -1,13 +1,8 @@
-
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 
 use password_manager_lib::credentials::{
-    create_credential,
-    delete_credential,
-    get_credential,
-    list_credentials,
+    Credential, create_credential, delete_credential, get_credential, list_credentials,
     update_credential,
-    Credential,
 };
 use password_manager_lib::database::initialize_schema;
 use password_manager_lib::state::VaultSession;
@@ -22,8 +17,7 @@ fn setup_vault(connection: &mut Connection) -> VaultSession {
     let created = create_vault(connection, MASTER_PASSWORD).unwrap();
     let vault_id = created.vault_id;
 
-    let vault_key =
-        unlock_vault(connection, &vault_id, MASTER_PASSWORD).unwrap();
+    let vault_key = unlock_vault(connection, &vault_id, MASTER_PASSWORD).unwrap();
 
     VaultSession::new(vault_id, vault_key)
 }
@@ -86,26 +80,18 @@ fn credentials_are_isolated_between_vaults() {
     let session_one = setup_vault(&mut connection);
     let session_two = setup_vault(&mut connection);
 
-    let credential_id =
-        create_credential(&connection, &session_one, &sample_credential())
-            .unwrap();
+    let credential_id = create_credential(&connection, &session_one, &sample_credential()).unwrap();
 
     // The second vault must not be able to access the first vault's record.
-    assert!(get_credential(
-        &connection,
-        &session_two,
-        &credential_id
-    ).is_err());
+    assert!(get_credential(&connection, &session_two, &credential_id).is_err());
 
-    assert!(list_credentials(&connection, &session_two)
-        .unwrap()
-        .is_empty());
+    assert!(
+        list_credentials(&connection, &session_two)
+            .unwrap()
+            .is_empty()
+    );
 
-    assert!(delete_credential(
-        &connection,
-        &session_two,
-        &credential_id
-    ).is_err());
+    assert!(delete_credential(&connection, &session_two, &credential_id).is_err());
 
     // The original vault must still have its credential.
     assert_eq!(
@@ -123,11 +109,13 @@ fn credential_data_is_encrypted_and_tampering_is_detected() {
     let id = create_credential(&connection, &session, &credential).unwrap();
 
     // Read the raw encrypted bytes directly from SQLite.
-    let encrypted_data: Vec<u8> = connection.query_row(
-        "SELECT encrypted_data FROM credentials WHERE id = ?1",
-        params![id],
-        |row| row.get(0),
-    ).unwrap();
+    let encrypted_data: Vec<u8> = connection
+        .query_row(
+            "SELECT encrypted_data FROM credentials WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .unwrap();
 
     // The recognizable password must not appear in the stored ciphertext.
     assert!(
@@ -137,14 +125,19 @@ fn credential_data_is_encrypted_and_tampering_is_detected() {
     );
 
     // Change one byte in the ciphertext.
-    connection.execute(
-        "UPDATE credentials SET encrypted_data = ?1 WHERE id = ?2",
-        params![{
-            let mut altered = encrypted_data.clone();
-            altered[0] ^= 0xFF;
-            altered
-        }, id],
-    ).unwrap();
+    connection
+        .execute(
+            "UPDATE credentials SET encrypted_data = ?1 WHERE id = ?2",
+            params![
+                {
+                    let mut altered = encrypted_data.clone();
+                    altered[0] ^= 0xFF;
+                    altered
+                },
+                id
+            ],
+        )
+        .unwrap();
 
     // Authenticated encryption must reject modified ciphertext.
     assert!(get_credential(&connection, &session, &id).is_err());

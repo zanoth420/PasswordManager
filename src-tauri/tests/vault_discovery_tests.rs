@@ -1,4 +1,3 @@
-
 use rusqlite::{Connection, OptionalExtension};
 
 use password_manager_lib::database::initialize_schema;
@@ -26,11 +25,7 @@ fn created_vault_can_be_discovered() {
     let mut connection = Connection::open_in_memory().unwrap();
     initialize_schema(&connection).unwrap();
 
-    let created = create_vault(
-        &mut connection,
-        b"test master password",
-    )
-    .unwrap();
+    let created = create_vault(&mut connection, b"test master password").unwrap();
 
     let existing_vault: Option<String> = connection
         .query_row(

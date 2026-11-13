@@ -1,10 +1,5 @@
-
 use password_manager_lib::crypto::{
-    decrypt_vault_key,
-    derive_wrapping_key,
-    encrypt_vault_key,
-    generate_salt,
-    generate_vault_key,
+    decrypt_vault_key, derive_wrapping_key, encrypt_vault_key, generate_salt, generate_vault_key,
 };
 
 // Test 1: Same password + same salt = same wrapping key.
@@ -35,27 +30,19 @@ fn vault_key_encryption_round_trip() {
     let vault_key = generate_vault_key();
     let salt = generate_salt();
 
-    let wrapping_key =
-        derive_wrapping_key(b"test-password", &salt).unwrap();
+    let wrapping_key = derive_wrapping_key(b"test-password", &salt).unwrap();
 
     let (nonce, encrypted_key) =
-        encrypt_vault_key(
-            &vault_key,
-            &wrapping_key,
-            "test-vault",
-            "master",
-        )
-        .unwrap();
+        encrypt_vault_key(&vault_key, &wrapping_key, "test-vault", "master").unwrap();
 
-    let decrypted_key =
-        decrypt_vault_key(
-            &encrypted_key,
-            &nonce,
-            &wrapping_key,
-            "test-vault",
-            "master",
-        )
-        .unwrap();
+    let decrypted_key = decrypt_vault_key(
+        &encrypted_key,
+        &nonce,
+        &wrapping_key,
+        "test-vault",
+        "master",
+    )
+    .unwrap();
 
     assert_eq!(&*vault_key, &*decrypted_key);
 }
@@ -66,28 +53,14 @@ fn wrong_wrapping_key_cannot_decrypt_vault_key() {
     let vault_key = generate_vault_key();
     let salt = generate_salt();
 
-    let correct_key =
-        derive_wrapping_key(b"correct-password", &salt).unwrap();
+    let correct_key = derive_wrapping_key(b"correct-password", &salt).unwrap();
 
-    let wrong_key =
-        derive_wrapping_key(b"wrong-password", &salt).unwrap();
+    let wrong_key = derive_wrapping_key(b"wrong-password", &salt).unwrap();
 
     let (nonce, encrypted_key) =
-        encrypt_vault_key(
-            &vault_key,
-            &correct_key,
-            "test-vault",
-            "master",
-        )
-        .unwrap();
+        encrypt_vault_key(&vault_key, &correct_key, "test-vault", "master").unwrap();
 
-    let result = decrypt_vault_key(
-        &encrypted_key,
-        &nonce,
-        &wrong_key,
-        "test-vault",
-        "master",
-    );
+    let result = decrypt_vault_key(&encrypted_key, &nonce, &wrong_key, "test-vault", "master");
 
     assert!(result.is_err());
 }
@@ -98,25 +71,12 @@ fn altered_vault_id_prevents_decryption() {
     let vault_key = generate_vault_key();
     let salt = generate_salt();
 
-    let wrapping_key =
-        derive_wrapping_key(b"test-password", &salt).unwrap();
+    let wrapping_key = derive_wrapping_key(b"test-password", &salt).unwrap();
 
     let (nonce, encrypted_key) =
-        encrypt_vault_key(
-            &vault_key,
-            &wrapping_key,
-            "vault-one",
-            "master",
-        )
-        .unwrap();
+        encrypt_vault_key(&vault_key, &wrapping_key, "vault-one", "master").unwrap();
 
-    let result = decrypt_vault_key(
-        &encrypted_key,
-        &nonce,
-        &wrapping_key,
-        "vault-two",
-        "master",
-    );
+    let result = decrypt_vault_key(&encrypted_key, &nonce, &wrapping_key, "vault-two", "master");
 
     assert!(result.is_err());
 }

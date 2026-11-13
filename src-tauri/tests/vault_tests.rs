@@ -1,4 +1,3 @@
-
 use password_manager_lib::{
     database::initialize_schema,
     vault::{create_vault, unlock_vault},
@@ -20,11 +19,7 @@ fn create_test_database() -> Connection {
 fn vault_creation_persists_records() {
     let mut connection = create_test_database();
 
-    let created = create_vault(
-        &mut connection,
-        b"test-master-password",
-    )
-    .unwrap();
+    let created = create_vault(&mut connection, b"test-master-password").unwrap();
 
     let vault_count: i64 = connection
         .query_row(
@@ -51,11 +46,7 @@ fn vault_creation_persists_records() {
 fn vault_key_is_stored_wrapped() {
     let mut connection = create_test_database();
 
-    let created = create_vault(
-        &mut connection,
-        b"test-master-password",
-    )
-    .unwrap();
+    let created = create_vault(&mut connection, b"test-master-password").unwrap();
 
     let stored_key: Vec<u8> = connection
         .query_row(
@@ -82,33 +73,19 @@ fn empty_master_password_is_rejected() {
     assert!(result.is_err());
 
     let vault_count: i64 = connection
-        .query_row(
-            "SELECT COUNT(*) FROM vaults",
-            [],
-            |row| row.get(0),
-        )
+        .query_row("SELECT COUNT(*) FROM vaults", [], |row| row.get(0))
         .unwrap();
 
     assert_eq!(vault_count, 0);
 }
 
-
 #[test]
 fn vault_unlocks_with_correct_password() {
     let mut connection = create_test_database();
 
-    let created = create_vault(
-        &mut connection,
-        b"correct-password",
-    )
-    .unwrap();
+    let created = create_vault(&mut connection, b"correct-password").unwrap();
 
-    let unlocked = unlock_vault(
-        &connection,
-        &created.vault_id,
-        b"correct-password",
-    )
-    .unwrap();
+    let unlocked = unlock_vault(&connection, &created.vault_id, b"correct-password").unwrap();
 
     // Unlocking must recover the exact same DEK.
     assert_eq!(&*created.vault_key, &*unlocked);
@@ -118,17 +95,9 @@ fn vault_unlocks_with_correct_password() {
 fn vault_rejects_wrong_password() {
     let mut connection = create_test_database();
 
-    let created = create_vault(
-        &mut connection,
-        b"correct-password",
-    )
-    .unwrap();
+    let created = create_vault(&mut connection, b"correct-password").unwrap();
 
-    let result = unlock_vault(
-        &connection,
-        &created.vault_id,
-        b"wrong-password",
-    );
+    let result = unlock_vault(&connection, &created.vault_id, b"wrong-password");
 
     assert!(matches!(
         result,
@@ -140,11 +109,7 @@ fn vault_rejects_wrong_password() {
 fn vault_rejects_unknown_vault_id() {
     let connection = create_test_database();
 
-    let result = unlock_vault(
-        &connection,
-        "nonexistent-vault",
-        b"some-password",
-    );
+    let result = unlock_vault(&connection, "nonexistent-vault", b"some-password");
 
     assert!(matches!(
         result,
@@ -156,11 +121,7 @@ fn vault_rejects_unknown_vault_id() {
 fn vault_rejects_tampered_wrapped_key() {
     let mut connection = create_test_database();
 
-    let created = create_vault(
-        &mut connection,
-        b"correct-password",
-    )
-    .unwrap();
+    let created = create_vault(&mut connection, b"correct-password").unwrap();
 
     // Simulate someone modifying the encrypted key in the database.
     connection
@@ -170,11 +131,7 @@ fn vault_rejects_tampered_wrapped_key() {
         )
         .unwrap();
 
-    let result = unlock_vault(
-        &connection,
-        &created.vault_id,
-        b"correct-password",
-    );
+    let result = unlock_vault(&connection, &created.vault_id, b"correct-password");
 
     assert!(matches!(
         result,

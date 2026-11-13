@@ -16,9 +16,7 @@ pub enum DatabaseError {
     Sqlite(#[from] rusqlite::Error),
 }
 
-pub fn open_database(
-    app: &tauri::AppHandle,
-) -> Result<Connection, DatabaseError> {
+pub fn open_database(app: &tauri::AppHandle) -> Result<Connection, DatabaseError> {
     // Get the operating-system application data directory.
     let app_data_dir = app
         .path()

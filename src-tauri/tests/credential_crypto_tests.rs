@@ -1,10 +1,5 @@
-
 use password_manager_lib::{
-    credentials::{
-        decrypt_credential,
-        encrypt_credential,
-        Credential,
-    },
+    credentials::{Credential, decrypt_credential, encrypt_credential},
     crypto::generate_vault_key,
 };
 
@@ -23,13 +18,8 @@ fn credential_encryption_round_trip() {
     let credential = sample_credential();
     let vault_key = generate_vault_key();
 
-    let (nonce, ciphertext) = encrypt_credential(
-        &credential,
-        &vault_key,
-        "vault-123",
-        "credential-456",
-    )
-    .unwrap();
+    let (nonce, ciphertext) =
+        encrypt_credential(&credential, &vault_key, "vault-123", "credential-456").unwrap();
 
     let decrypted = decrypt_credential(
         &ciphertext,
@@ -50,13 +40,8 @@ fn wrong_key_cannot_decrypt_credential() {
     let original_key = generate_vault_key();
     let wrong_key = generate_vault_key();
 
-    let (nonce, ciphertext) = encrypt_credential(
-        &credential,
-        &original_key,
-        "vault-123",
-        "credential-456",
-    )
-    .unwrap();
+    let (nonce, ciphertext) =
+        encrypt_credential(&credential, &original_key, "vault-123", "credential-456").unwrap();
 
     let result = decrypt_credential(
         &ciphertext,
@@ -74,13 +59,8 @@ fn modified_ciphertext_is_rejected() {
     let credential = sample_credential();
     let vault_key = generate_vault_key();
 
-    let (nonce, mut ciphertext) = encrypt_credential(
-        &credential,
-        &vault_key,
-        "vault-123",
-        "credential-456",
-    )
-    .unwrap();
+    let (nonce, mut ciphertext) =
+        encrypt_credential(&credential, &vault_key, "vault-123", "credential-456").unwrap();
 
     // Change one byte to simulate database tampering.
     ciphertext[0] ^= 0x01;
@@ -101,13 +81,8 @@ fn modified_credential_id_is_rejected() {
     let credential = sample_credential();
     let vault_key = generate_vault_key();
 
-    let (nonce, ciphertext) = encrypt_credential(
-        &credential,
-        &vault_key,
-        "vault-123",
-        "credential-456",
-    )
-    .unwrap();
+    let (nonce, ciphertext) =
+        encrypt_credential(&credential, &vault_key, "vault-123", "credential-456").unwrap();
 
     let result = decrypt_credential(
         &ciphertext,
@@ -125,19 +100,93 @@ fn modified_vault_id_is_rejected() {
     let credential = sample_credential();
     let vault_key = generate_vault_key();
 
-    let (nonce, ciphertext) = encrypt_credential(
-        &credential,
-        &vault_key,
-        "vault-123",
-        "credential-456",
-    )
-    .unwrap();
+    let (nonce, ciphertext) =
+        encrypt_credential(&credential, &vault_key, "vault-123", "credential-456").unwrap();
 
     let result = decrypt_credential(
         &ciphertext,
         &nonce,
         &vault_key,
         "vault-999",
+        "credential-456",
+    );
+
+    assert!(result.is_err());
+}
+
+#[test]
+fn empty_title_is_rejected() {
+    let mut credential = sample_credential();
+    credential.title = "   ".to_string();
+
+    let vault_key = generate_vault_key();
+
+    let result = encrypt_credential(&credential, &vault_key, "vault-123", "credential-456");
+
+    assert!(result.is_err());
+}
+
+#[test]
+fn empty_password_is_rejected() {
+    let mut credential = sample_credential();
+    credential.password.clear();
+
+    let vault_key = generate_vault_key();
+
+    let result = encrypt_credential(&credential, &vault_key, "vault-123", "credential-456");
+
+    assert!(result.is_err());
+}
+
+#[test]
+fn oversized_title_is_rejected() {
+    let mut credential = sample_credential();
+    credential.title = "A".repeat(257);
+
+    let vault_key = generate_vault_key();
+
+    let result = encrypt_credential(&credential, &vault_key, "vault-123", "credential-456");
+
+    assert!(result.is_err());
+}
+
+#[test]
+fn oversized_password_is_rejected() {
+    let mut credential = sample_credential();
+    credential.password = "A".repeat(4097);
+
+    let vault_key = generate_vault_key();
+
+    let result = encrypt_credential(&credential, &vault_key, "vault-123", "credential-456");
+
+    assert!(result.is_err());
+}
+
+#[test]
+fn oversized_serialized_credential_is_rejected() {
+    let mut credential = sample_credential();
+
+    // Control characters expand when JSON-serialized.
+    credential.notes = Some("\n".repeat(16_384));
+
+    let vault_key = generate_vault_key();
+
+    let result = encrypt_credential(&credential, &vault_key, "vault-123", "credential-456");
+
+    assert!(result.is_err());
+}
+
+#[test]
+fn oversized_ciphertext_is_rejected() {
+    let vault_key = generate_vault_key();
+    let nonce = [0u8; 24];
+    let ciphertext = vec![0u8; 32 * 1024 + 17];
+
+    let result = decrypt_credential(
+        &ciphertext,
+        &nonce,
+        &vault_key,
+        "vault-123",
         "credential-456",
     );
 

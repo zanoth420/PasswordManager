@@ -1,19 +1,12 @@
-
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::crypto::{
-    derive_wrapping_key,
-    encrypt_vault_key,
-    generate_salt,
-    generate_vault_key,
-    ARGON2_ITERATIONS,
-    ARGON2_MEMORY_COST,
-    ARGON2_PARALLELISM,
-    KEY_SIZE,
+    ARGON2_ITERATIONS, ARGON2_MEMORY_COST, ARGON2_PARALLELISM, KEY_SIZE, derive_wrapping_key,
+    encrypt_vault_key, generate_salt, generate_vault_key,
 };
 
 use crate::crypto::CryptoError;
@@ -32,8 +25,6 @@ pub enum VaultError {
 
     #[error("Database operation failed: {0}")]
     Database(#[from] rusqlite::Error),
-
-    
 }
 
 // Contains the result of creating a vault.
@@ -58,7 +49,6 @@ pub fn create_vault(
     connection: &mut Connection,
     master_password: &[u8],
 ) -> Result<CreatedVault, VaultError> {
-
     // An empty password should never be accepted.
     if master_password.is_empty() {
         return Err(VaultError::EmptyMasterPassword);
@@ -82,12 +72,7 @@ pub fn create_vault(
 
     // Encrypt the DEK with the wrapping key.
     // The vault ID and key slot are authenticated as AAD.
-    let (nonce, wrapped_key) = encrypt_vault_key(
-        &vault_key,
-        &wrapping_key,
-        &vault_id,
-        key_slot,
-    )?;
+    let (nonce, wrapped_key) = encrypt_vault_key(&vault_key, &wrapping_key, &vault_id, key_slot)?;
 
     // Generate a separate ID for the key record.
     let key_record_id = Uuid::new_v4().to_string();

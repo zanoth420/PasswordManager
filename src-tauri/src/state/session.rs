@@ -13,10 +13,7 @@ pub struct VaultSession {
 
 impl VaultSession {
     /// Creates a session using the key recovered during vault unlocking.
-    pub fn new(
-        vault_id: String,
-        vault_key: Zeroizing<[u8; KEY_SIZE]>,
-    ) -> Self {
+    pub fn new(vault_id: String, vault_key: Zeroizing<[u8; KEY_SIZE]>) -> Self {
         Self {
             vault_id,
             vault_key,
