@@ -1,4 +1,4 @@
-use rusqlite::OptionalExtension;
+use rusqlite::{Connection, OptionalExtension};
 use std::sync::Mutex;
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -409,6 +409,178 @@ async fn create_backup(
 
     Ok(true)
 }
+
+/// Restores the database from an encrypted backup.
+#[tauri::command]
+async fn restore_backup(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    master_password: String,
+) -> Result<bool, String> {
+    // Ask the user to select a backup file.
+    let Some(file_path) = app
+        .dialog()
+        .file()
+        .set_title("Restore Password Manager Backup")
+        .add_filter("Password Manager Backup", &["pmbackup"])
+        .blocking_pick_file()
+    else {
+        return Ok(false);
+    };
+
+    let path = file_path
+        .into_path()
+        .map_err(|_| "Invalid backup file.".to_string())?;
+
+    let master_password = Zeroizing::new(master_password.into_bytes());
+
+    // Read and decrypt the backup outside the database locks.
+    let snapshot = tauri::async_runtime::spawn_blocking(move || {
+        let metadata = std::fs::metadata(&path)
+            .map_err(|_| "Unable to read the selected backup file.".to_string())?;
+
+        if !metadata.is_file() {
+            return Err("The selected backup is not a file.".to_string());
+        }
+
+        if metadata.len() > backup::MAX_BACKUP_SIZE as u64 {
+            return Err("The selected backup is too large.".to_string());
+        }
+
+        let encrypted_backup = std::fs::read(&path)
+            .map_err(|_| "Unable to read the selected backup file.".to_string())?;
+
+        backup::decrypt_snapshot(&encrypted_backup, master_password.as_slice()).map_err(|_| {
+            "Unable to decrypt or validate the backup. Check the password and file.".to_string()
+        })
+    })
+    .await
+    .map_err(|_| "Backup processing failed unexpectedly.".to_string())??;
+
+    // Keep the session lock for the entire restore operation.
+    // This prevents another command from unlocking the vault mid-restore.
+    let active_session = state
+        .vault_session
+        .lock()
+        .map_err(|_| "Vault session is unavailable".to_string())?;
+
+    if active_session.is_some() {
+        return Err("Lock the vault before restoring a backup.".into());
+    }
+
+    let mut connection_guard = state
+        .database
+        .lock()
+        .map_err(|_| "Database is unavailable".to_string())?;
+
+    // Resolve the same database path used by open_database().
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "Unable to locate the application data directory.".to_string())?;
+
+    let database_path = app_data_dir.join("password_manager.sqlite3");
+
+    // Checkpoint WAL and switch to DELETE mode before closing SQLite.
+    let (busy, _, _): (i64, i64, i64) = connection_guard
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .map_err(|_| "Unable to prepare the database for restoration.".to_string())?;
+
+    if busy != 0 {
+        return Err("The database is busy. Close other database operations and try again.".into());
+    }
+
+    let journal_mode: String = connection_guard
+        .query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))
+        .map_err(|_| "Unable to prepare the database for restoration.".to_string())?;
+
+    if !journal_mode.eq_ignore_ascii_case("delete") {
+        return Err("Unable to safely close the database for restoration.".into());
+    }
+
+    // Replace the guarded connection with a temporary in-memory connection.
+    // This lets us consume and close the original SQLite connection.
+    let placeholder = Connection::open_in_memory()
+        .map_err(|_| "Unable to prepare the database connection.".to_string())?;
+
+    let old_connection = std::mem::replace(&mut *connection_guard, placeholder);
+
+    if let Err((old_connection, _error)) = old_connection.close() {
+        *connection_guard = old_connection;
+        return Err("Unable to close the current database.".into());
+    }
+
+    // Install the validated snapshot while preserving the old database.
+    let recovery_path = match backup::replace_database_file(&database_path, &snapshot) {
+        Ok(path) => path,
+
+        Err(error @ backup::BackupError::RestoreRollback { .. }) => {
+            return Err(format!(
+                "Critical restore failure: {error}. \
+             The original database recovery copy may still exist in: {}. \
+             Do not restart the application until recovery is checked.",
+                app_data_dir.display()
+            ));
+        }
+
+        Err(error) => match database::open_database(&app) {
+            Ok(connection) => {
+                *connection_guard = connection;
+                return Err(format!("Database restoration failed: {error}"));
+            }
+            Err(reopen_error) => {
+                return Err(format!(
+                    "Database restoration failed: {error}. \
+                 The original database could not be reopened: {reopen_error}"
+                ));
+            }
+        },
+    };
+    // Open the restored database using the normal SQLite configuration.
+    match database::open_database(&app) {
+        Ok(connection) => {
+            *connection_guard = connection;
+
+            // Keep the recovery file until the restore has been verified
+            // and the user has a chance to confirm everything is present.
+            Ok(true)
+        }
+        Err(reopen_error) => {
+            // The restored database could not be opened.
+            // Roll back to the previous database.
+            if let Err(rollback_error) =
+                backup::rollback_database_file(&database_path, &recovery_path)
+            {
+                return Err(format!(
+                    "The restored database could not be opened: {reopen_error}. \
+                     Automatic rollback failed: {rollback_error}. \
+                     Recovery copy: {}",
+                    recovery_path.display()
+                ));
+            }
+
+            // Reopen the original database after successful rollback.
+            match database::open_database(&app) {
+                Ok(connection) => {
+                    *connection_guard = connection;
+
+                    Err(format!(
+                        "Restoration failed, but the original database was recovered: \
+                         {reopen_error}"
+                    ))
+                }
+                Err(recovery_error) => Err(format!(
+                    "Restoration failed: {reopen_error}. \
+                     The original database was restored on disk, \
+                     but could not be reopened: {recovery_error}"
+                )),
+            }
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -435,7 +607,8 @@ pub fn run() {
             get_credential,
             update_credential,
             delete_credential,
-            create_backup
+            create_backup,
+            restore_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

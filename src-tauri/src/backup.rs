@@ -20,7 +20,7 @@ const MAGIC: &[u8; 8] = b"PMBACKUP";
 const VERSION: [u8; 2] = 1u16.to_be_bytes();
 const HEADER_SIZE: usize = 8 + 2 + SALT_SIZE + NONCE_SIZE;
 const AUTH_TAG_SIZE: usize = 16;
-const MAX_BACKUP_SIZE: usize = 512 * 1024 * 1024;
+pub const MAX_BACKUP_SIZE: usize = 512 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BackupError {
