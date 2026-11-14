@@ -450,9 +450,8 @@ async fn restore_backup(
         let encrypted_backup = std::fs::read(&path)
             .map_err(|_| "Unable to read the selected backup file.".to_string())?;
 
-        backup::decrypt_snapshot(&encrypted_backup, master_password.as_slice()).map_err(|_| {
-            "Unable to decrypt or validate the backup. Check the password and file.".to_string()
-        })
+        backup::decrypt_snapshot(&encrypted_backup, master_password.as_slice())
+            .map_err(|error| format!("Backup restore error: {error:?}"))
     })
     .await
     .map_err(|_| "Backup processing failed unexpectedly.".to_string())??;

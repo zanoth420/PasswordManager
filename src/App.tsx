@@ -26,6 +26,21 @@ function App() {
 
   const [selectedCredential, setSelectedCredential] =
     useState<Credential | null>(null);
+    
+  const [selectedCredentialId, setSelectedCredentialId] =
+    useState<string | null>(null);
+
+  const [isEditingCredential, setIsEditingCredential] = useState(false);
+
+  const [editedCredential, setEditedCredential] = useState<Credential>({
+    title: "",
+    website: "",
+    username: "",
+    password: "",
+    notes: "",
+  });
+
+  const [deletingCredential, setDeletingCredential] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
 
@@ -39,6 +54,11 @@ function App() {
   const [backupPassword, setBackupPassword] = useState("");
   const [creatingBackup, setCreatingBackup] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
+
+  // Restore form state.
+  const [showRestoreForm, setShowRestoreForm] = useState(false);
+  const [restorePassword, setRestorePassword] = useState("");
+  const [restoringBackup, setRestoringBackup] = useState(false);
 
   // Add-credential form state.
   const [showAddForm, setShowAddForm] = useState(false);
@@ -55,6 +75,9 @@ function App() {
 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+// deleting cred
+  const [showDeleteConfirmation, setShowDeleteConfirmation] =
+  useState(false);
 
   // Check whether a vault already exists when the application starts.
   useEffect(() => {
@@ -129,6 +152,7 @@ function App() {
 
       setPassword("");
       setConfirmPassword("");
+      setBackupMessage("");
       setScreen("vault");
     } catch (err) {
       setError(
@@ -147,6 +171,8 @@ function App() {
 
       setCredentials([]);
       setSelectedCredential(null);
+      setSelectedCredentialId(null);
+      setIsEditingCredential(false);
       setShowPassword(false);
 
       setPassword("");
@@ -173,11 +199,16 @@ function App() {
     } catch {
       setError("Unable to lock the vault.");
     }
+
+    setRestorePassword("");
+    setShowRestoreForm(false);
+    setRestoringBackup(false);
   }
 
   async function handleOpenCredential(id: string) {
     setError("");
     setShowPassword(false);
+    setIsEditingCredential(false);
     setOpeningCredentialId(id);
 
     try {
@@ -186,6 +217,7 @@ function App() {
       });
 
       setSelectedCredential(result);
+      setSelectedCredentialId(id);
     } catch (err) {
       setError(
         typeof err === "string"
@@ -199,10 +231,122 @@ function App() {
 
   function handleBackToList() {
     setSelectedCredential(null);
+    setSelectedCredentialId(null);
+    setIsEditingCredential(false);
     setShowPassword(false);
     setError("");
   }
 
+  function handleEditCredential() {
+  if (!selectedCredential) return;
+
+  setEditedCredential({ ...selectedCredential });
+  setIsEditingCredential(true);
+  setShowPassword(false);
+  setError("");
+}
+
+function handleCancelEdit() {
+  setIsEditingCredential(false);
+  setError("");
+}
+
+async function handleUpdateCredential(
+  event: React.FormEvent<HTMLFormElement>
+) {
+  event.preventDefault();
+  setError("");
+
+  if (!selectedCredentialId) return;
+
+  const title = editedCredential.title.trim();
+
+  if (!title) {
+    setError("Please enter a title.");
+    return;
+  }
+
+  if (!editedCredential.password) {
+    setError("Please enter a password.");
+    return;
+  }
+
+  const updatedCredential: Credential = {
+    ...editedCredential,
+    title,
+    website: editedCredential.website?.trim() || null,
+    username: editedCredential.username?.trim() || null,
+    notes: editedCredential.notes?.trim() || null,
+  };
+
+  setSavingCredential(true);
+
+  try {
+    await invoke("update_credential", {
+      credentialId: selectedCredentialId,
+      credential: updatedCredential,
+    });
+
+    const result = await invoke<CredentialSummary[]>(
+      "list_credentials"
+    );
+
+    setCredentials(result);
+    setSelectedCredential(updatedCredential);
+    setIsEditingCredential(false);
+    setShowPassword(false);
+  } catch (err) {
+    setError(
+      typeof err === "string"
+        ? err
+        : "Unable to update the credential."
+    );
+  } finally {
+    setSavingCredential(false);
+  }
+}
+
+function handleRequestDelete() {
+  setShowDeleteConfirmation(true);
+  setError("");
+}
+
+function handleCancelDelete() {
+  setShowDeleteConfirmation(false);
+  setError("");
+}
+
+async function handleDeleteCredential() {
+  if (!selectedCredentialId || deletingCredential) return;
+
+  setDeletingCredential(true);
+  setError("");
+
+  try {
+    await invoke("delete_credential", {
+      credentialId: selectedCredentialId,
+    });
+
+    const result = await invoke<CredentialSummary[]>(
+      "list_credentials"
+    );
+
+    setCredentials(result);
+    setSelectedCredential(null);
+    setSelectedCredentialId(null);
+    setShowPassword(false);
+    setIsEditingCredential(false);
+    setShowDeleteConfirmation(false);
+  } catch (err) {
+    setError(
+      typeof err === "string"
+        ? err
+        : "Unable to delete the credential."
+    );
+  } finally {
+    setDeletingCredential(false);
+  }
+}
   async function handleCreateCredential(
     event: React.FormEvent<HTMLFormElement>
   ) {
@@ -298,6 +442,69 @@ function App() {
     }
   }
 
+    async function handleRestoreBackup(
+      event: React.FormEvent<HTMLFormElement>
+    ) {
+      event.preventDefault();
+      setError("");
+      setBackupMessage("");
+
+      if (!restorePassword) {
+        setError("Please enter your master password.");
+        return;
+      }
+
+      setRestoringBackup(true);
+
+      try {
+        // Lock the current vault before replacing its database.
+        await invoke("lock_vault");
+
+        setCredentials([]);
+        setSelectedCredential(null);
+        setShowPassword(false);
+
+        // Restore the selected backup.
+        const restored = await invoke<boolean>("restore_backup", {
+          masterPassword: restorePassword,
+        });
+
+        // Refresh the vault ID because the backup may contain a different vault.
+        const existingId = await invoke<string | null>("get_existing_vault");
+        setVaultId(existingId);
+
+        setBackupMessage(
+          restored
+            ? "Backup restored successfully. Unlock your vault to continue."
+            : "Restore cancelled. Your vault remains locked."
+        );
+
+        setShowRestoreForm(false);
+        setScreen(existingId ? "unlock" : "create");
+      } catch (err) {
+        // The vault was already locked, so return to authentication.
+        try {
+          const existingId = await invoke<string | null>("get_existing_vault");
+          setVaultId(existingId);
+          setScreen(existingId ? "unlock" : "create");
+        } catch {
+          setScreen("unlock");
+        }
+
+        setError(
+          typeof err === "string"
+            ? err
+            : "Unable to restore the backup."
+        );
+      } finally {
+        setRestorePassword("");
+        setRestoringBackup(false);
+      }
+    }
+
+  
+
+
   if (screen === "loading") {
     return <LoadingScreen />;
   }
@@ -310,6 +517,7 @@ function App() {
         confirmPassword={confirmPassword}
         error={error}
         busy={busy}
+        backupMessage={backupMessage}
         onPasswordChange={setPassword}
         onConfirmPasswordChange={setConfirmPassword}
         onSubmit={handleSubmit}
@@ -317,20 +525,32 @@ function App() {
     );
   }
 
-  if (selectedCredential) {
-    return (
-      <CredentialDetailsScreen
-        credential={selectedCredential}
-        showPassword={showPassword}
-        onTogglePassword={() =>
-          setShowPassword((current) => !current)
-        }
-        onBack={handleBackToList}
-        onLock={handleLock}
-      />
-    );
-  }
-
+if (selectedCredential) {
+  return (
+    <CredentialDetailsScreen
+      credential={selectedCredential}
+      editedCredential={editedCredential}
+      showPassword={showPassword}
+      isEditing={isEditingCredential}
+      saving={savingCredential}
+      deleting={deletingCredential}
+      error={error}
+      onTogglePassword={() =>
+        setShowPassword((current) => !current)
+      }
+      onBack={handleBackToList}
+      onLock={handleLock}
+      onEdit={handleEditCredential}
+      onDelete={handleRequestDelete}
+      onConfirmDelete={handleDeleteCredential}
+      onCancelDelete={handleCancelDelete}
+      showDeleteConfirmation={showDeleteConfirmation}
+      onEditedCredentialChange={setEditedCredential}
+      onSaveEdit={handleUpdateCredential}
+      onCancelEdit={handleCancelEdit}
+    />
+  );
+}
   return (
     <VaultScreen
       credentials={credentials}
@@ -347,6 +567,7 @@ function App() {
         setBackupMessage("");
         setShowBackupForm(false);
         setShowAddForm(true);
+        setShowRestoreForm(false);
       }}
       onCredentialChange={setNewCredential}
       onCreateCredential={handleCreateCredential}
@@ -373,11 +594,29 @@ function App() {
         setBackupMessage("");
         setShowAddForm(false);
         setShowBackupForm((current) => !current);
+        setShowRestoreForm(false);
       }}
       onCreateBackup={handleCreateBackup}
       onCancelBackup={() => {
         setBackupPassword("");
         setShowBackupForm(false);
+        setError("");
+      }}
+      showRestoreForm={showRestoreForm}
+      restorePassword={restorePassword}
+      restoringBackup={restoringBackup}
+      onRestorePasswordChange={setRestorePassword}
+      onRestoreClick={() => {
+        setError("");
+        setBackupMessage("");
+        setShowAddForm(false);
+        setShowBackupForm(false);
+        setShowRestoreForm((current) => !current);
+      }}
+      onRestoreBackup={handleRestoreBackup}
+      onCancelRestore={() => {
+        setRestorePassword("");
+        setShowRestoreForm(false);
         setError("");
       }}
     />

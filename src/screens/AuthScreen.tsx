@@ -5,6 +5,7 @@ type AuthScreenProps = {
   confirmPassword: string;
   error: string;
   busy: boolean;
+  backupMessage: string;
   onPasswordChange: (value: string) => void;
   onConfirmPasswordChange: (value: string) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
@@ -16,6 +17,7 @@ export default function AuthScreen({
   confirmPassword,
   error,
   busy,
+  backupMessage,
   onPasswordChange,
   onConfirmPasswordChange,
   onSubmit,
@@ -81,6 +83,10 @@ export default function AuthScreen({
                 : "Unlock vault"}
           </button>
         </form>
+
+        {backupMessage && (
+          <p className="success-message">{backupMessage}</p>
+        )}
 
         <p className="security-note">
           <span>●</span> Your data stays on this device.

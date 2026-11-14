@@ -25,6 +25,13 @@ type VaultScreenProps = {
   onBackupClick: () => void;
   onCreateBackup: (event: FormEvent<HTMLFormElement>) => void;
   onCancelBackup: () => void;
+  showRestoreForm: boolean;
+  restorePassword: string;
+  restoringBackup: boolean;
+  onRestorePasswordChange: (value: string) => void;
+  onRestoreClick: () => void;
+  onRestoreBackup: (event: FormEvent<HTMLFormElement>) => void;
+  onCancelRestore: () => void;
 };
 
 export default function VaultScreen({
@@ -50,6 +57,13 @@ export default function VaultScreen({
   onBackupClick,
   onCreateBackup,
   onCancelBackup,
+  showRestoreForm,
+  restorePassword,
+  restoringBackup,
+  onRestorePasswordChange,
+  onRestoreClick,
+  onRestoreBackup,
+  onCancelRestore,
 }: VaultScreenProps) {
   const filteredCredentials = credentials.filter((item) => {
     const query = search.toLowerCase();
@@ -97,6 +111,14 @@ export default function VaultScreen({
             >
               Create Backup
             </button>
+
+            <button
+              className="backup-button"
+              type="button"
+              onClick={onRestoreClick}
+            >
+              Restore Backup
+            </button>
           </div>
         </div>
 
@@ -137,6 +159,48 @@ export default function VaultScreen({
                 disabled={creatingBackup}
               >
                 {creatingBackup ? "Creating backup..." : "Save Backup"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {showRestoreForm && (
+          <form className="credential-form" onSubmit={onRestoreBackup}>
+            <h2>Restore encrypted backup</h2>
+
+            <p className="backup-description">
+              Enter the master password used when the backup was created.
+              Your current vault will be replaced by the selected backup.
+            </p>
+
+            <label htmlFor="restore-password">Master password</label>
+
+            <input
+              id="restore-password"
+              type="password"
+              placeholder="Enter your master password"
+              value={restorePassword}
+              onChange={(e) => onRestorePasswordChange(e.target.value)}
+              disabled={restoringBackup}
+              autoFocus
+            />
+
+            <div className="form-actions">
+              <button
+                type="button"
+                className="cancel-button"
+                disabled={restoringBackup}
+                onClick={onCancelRestore}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={restoringBackup}
+              >
+                {restoringBackup ? "Restoring..." : "Choose Backup"}
               </button>
             </div>
           </form>

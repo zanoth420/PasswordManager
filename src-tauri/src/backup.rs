@@ -59,6 +59,20 @@ pub enum BackupError {
     #[error("Backup encryption failed")]
     Encryption,
 }
+
+/// Converts a WAL-format SQLite image to rollback-journal format.
+///
+/// SQLite's deserialize API cannot safely operate on a WAL-format image.
+fn normalize_snapshot_header(snapshot: &mut [u8]) -> Result<(), BackupError> {
+    if snapshot.len() < 100 || &snapshot[..16] != b"SQLite format 3\0" {
+        return Err(BackupError::InvalidDatabase);
+    }
+
+    snapshot[18] = 1;
+    snapshot[19] = 1;
+
+    Ok(())
+}
 /// Creates a consistent in-memory SQLite snapshot.
 pub fn create_database_snapshot(source: &Connection) -> Result<Zeroizing<Vec<u8>>, BackupError> {
     let mut destination =
@@ -80,11 +94,17 @@ pub fn create_database_snapshot(source: &Connection) -> Result<Zeroizing<Vec<u8>
         .map_err(|_| BackupError::DatabaseSnapshot)?;
 
     // Serialize the completed snapshot.
-    let snapshot = destination
+    // Serialize the completed snapshot.
+    // Serialize and normalize the completed snapshot.
+    let serialized = destination
         .serialize(rusqlite::MAIN_DB)
         .map_err(|_| BackupError::DatabaseSnapshot)?;
 
-    Ok(Zeroizing::new(snapshot.to_vec()))
+    let mut snapshot = serialized.to_vec();
+
+    normalize_snapshot_header(&mut snapshot)?;
+
+    Ok(Zeroizing::new(snapshot))
 }
 
 /// Encrypts a serialized SQLite snapshot into a .pmbackup file.
@@ -177,7 +197,9 @@ pub fn decrypt_snapshot(
         )
         .map_err(|_| BackupError::Authentication)?;
 
-    let snapshot = Zeroizing::new(plaintext);
+    let mut snapshot = Zeroizing::new(plaintext);
+
+    normalize_snapshot_header(&mut snapshot)?;
 
     validate_snapshot(&snapshot)?;
 
@@ -212,15 +234,19 @@ fn validate_snapshot(snapshot: &[u8]) -> Result<(), BackupError> {
 
     connection
         .deserialize(rusqlite::MAIN_DB, data, false)
-        .map_err(|_| BackupError::InvalidDatabase)?;
+        .map_err(|error| BackupError::SnapshotDeserialization(format!("{error:?}")))?;
 
     // Verify SQLite database integrity.
     let integrity: String = connection
         .query_row("PRAGMA quick_check", [], |row| row.get(0))
-        .map_err(|_| BackupError::InvalidDatabase)?;
+        .map_err(|error| {
+            BackupError::SnapshotDeserialization(format!("quick_check failed: {error:?}"))
+        })?;
 
     if integrity != "ok" {
-        return Err(BackupError::InvalidDatabase);
+        return Err(BackupError::SnapshotDeserialization(format!(
+            "quick_check returned: {integrity}"
+        )));
     }
 
     // Verify the expected columns in each required table.
