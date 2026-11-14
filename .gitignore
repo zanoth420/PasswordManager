@@ -47,6 +47,7 @@ dist-ssr
 *.backup
 *.vault
 *.csv
+*.pmbackup
 
 # Local application data
 *.local

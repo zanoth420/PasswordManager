@@ -17,6 +17,14 @@ type VaultScreenProps = {
   onCreateCredential: (event: FormEvent<HTMLFormElement>) => void;
   onCancelAdd: () => void;
   onOpenCredential: (id: string) => void;
+  showBackupForm: boolean;
+  backupPassword: string;
+  creatingBackup: boolean;
+  backupMessage: string;
+  onBackupPasswordChange: (value: string) => void;
+  onBackupClick: () => void;
+  onCreateBackup: (event: FormEvent<HTMLFormElement>) => void;
+  onCancelBackup: () => void;
 };
 
 export default function VaultScreen({
@@ -34,6 +42,14 @@ export default function VaultScreen({
   onCreateCredential,
   onCancelAdd,
   onOpenCredential,
+  showBackupForm,
+  backupPassword,
+  creatingBackup,
+  backupMessage,
+  onBackupPasswordChange,
+  onBackupClick,
+  onCreateBackup,
+  onCancelBackup,
 }: VaultScreenProps) {
   const filteredCredentials = credentials.filter((item) => {
     const query = search.toLowerCase();
@@ -70,17 +86,68 @@ export default function VaultScreen({
               {credentials.length} saved
             </span>
 
-            <button className="add-button" onClick={onAddClick}>
+            <button className="add-button" type="button" onClick={onAddClick}>
               + Add new
+            </button>
+
+            <button
+              className="backup-button"
+              type="button"
+              onClick={onBackupClick}
+            >
+              Create Backup
             </button>
           </div>
         </div>
 
+        {showBackupForm && (
+          <form className="credential-form" onSubmit={onCreateBackup}>
+            <h2>Create encrypted backup</h2>
+
+            <p className="backup-description">
+              Enter your master password to verify your identity
+              and create an encrypted backup of your vault.
+            </p>
+
+            <label htmlFor="backup-password">Master password</label>
+
+            <input
+              id="backup-password"
+              type="password"
+              placeholder="Enter your master password"
+              value={backupPassword}
+              onChange={(e) => onBackupPasswordChange(e.target.value)}
+              disabled={creatingBackup}
+              autoFocus
+            />
+
+            <div className="form-actions">
+              <button
+                type="button"
+                className="cancel-button"
+                disabled={creatingBackup}
+                onClick={onCancelBackup}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={creatingBackup}
+              >
+                {creatingBackup ? "Creating backup..." : "Save Backup"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {backupMessage && (
+          <p className="success-message">{backupMessage}</p>
+        )}
+
         {showAddForm && (
-          <form
-            className="credential-form"
-            onSubmit={onCreateCredential}
-          >
+          <form className="credential-form" onSubmit={onCreateCredential}>
             <h2>New credential</h2>
 
             <label htmlFor="credential-title">Title *</label>
@@ -114,9 +181,7 @@ export default function VaultScreen({
               disabled={savingCredential}
             />
 
-            <label htmlFor="credential-username">
-              Username / Email
-            </label>
+            <label htmlFor="credential-username">Username / Email</label>
             <input
               id="credential-username"
               type="text"

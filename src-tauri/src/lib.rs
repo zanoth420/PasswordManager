@@ -1,10 +1,17 @@
 use rusqlite::OptionalExtension;
 use std::sync::Mutex;
 use tauri::{Manager, State};
+use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
+
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::os::windows::ffi::OsStrExt;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use state::AppState;
 
+pub mod backup;
 pub mod credentials;
 pub mod crypto;
 pub mod database;
@@ -256,9 +263,156 @@ fn delete_credential(state: State<'_, AppState>, credential_id: String) -> Resul
         .map_err(|_| "Unable to delete credential.".to_string())
 }
 
+static BACKUP_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[link(name = "Kernel32")]
+unsafe extern "system" {
+    fn MoveFileExW(existing_file_name: *const u16, new_file_name: *const u16, flags: u32) -> i32;
+}
+
+fn write_backup_atomically(destination: &std::path::Path, contents: &[u8]) -> std::io::Result<()> {
+    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+    const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+
+    let file_name = destination
+        .file_name()
+        .ok_or_else(|| std::io::Error::other("Invalid backup filename"))?
+        .to_string_lossy();
+
+    let parent = destination
+        .parent()
+        .ok_or_else(|| std::io::Error::other("Invalid backup directory"))?;
+
+    // Create a unique temporary file beside the destination.
+    let (temp_path, mut file) = loop {
+        let counter = BACKUP_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+
+        let temp_path = parent.join(format!(
+            ".{}.{}.{}.tmp",
+            file_name,
+            std::process::id(),
+            counter
+        ));
+
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+        {
+            Ok(file) => break (temp_path, file),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    };
+
+    // Write and flush the encrypted backup before replacing anything.
+    let write_result = (|| {
+        file.write_all(contents)?;
+        file.sync_all()?;
+        drop(file);
+
+        let source: Vec<u16> = temp_path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let target: Vec<u16> = destination
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let result = unsafe {
+            MoveFileExW(
+                source.as_ptr(),
+                target.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        };
+
+        if result == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+
+        Ok(())
+    })();
+
+    if write_result.is_err() {
+        let _ = std::fs::remove_file(&temp_path);
+    }
+
+    write_result
+}
+
+/// Creates an encrypted backup of the active vault.
+#[tauri::command]
+async fn create_backup(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    master_password: String,
+) -> Result<bool, String> {
+    let master_password = Zeroizing::new(master_password);
+
+    // Create and encrypt the snapshot while holding locks in the
+    // established order: session first, then database.
+    let encrypted_backup = {
+        let active_session = state
+            .vault_session
+            .lock()
+            .map_err(|_| "Vault session is unavailable".to_string())?;
+
+        let session = active_session
+            .as_ref()
+            .ok_or_else(|| "Unlock the vault first.".to_string())?;
+
+        let connection = state
+            .database
+            .lock()
+            .map_err(|_| "Database is unavailable".to_string())?;
+
+        // Verify the re-entered password against the active vault.
+        let _verified_key =
+            crate::vault::unlock_vault(&connection, session.vault_id(), master_password.as_bytes())
+                .map_err(|_| "Incorrect master password.".to_string())?;
+
+        let snapshot = backup::create_database_snapshot(&connection)
+            .map_err(|_| "Unable to create database snapshot.".to_string())?;
+
+        backup::encrypt_snapshot(&snapshot, master_password.as_bytes())
+            .map_err(|_| "Unable to encrypt backup.".to_string())?
+    };
+
+    // The password is no longer needed.
+    drop(master_password);
+
+    // Ask the operating system where to save the encrypted backup.
+    let Some(file_path) = app
+        .dialog()
+        .file()
+        .set_title("Save Password Manager Backup")
+        .set_file_name("password-manager-backup.pmbackup")
+        .add_filter("Password Manager Backup", &["pmbackup"])
+        .blocking_save_file()
+    else {
+        // The user cancelled the dialog.
+        return Ok(false);
+    };
+
+    let path = file_path
+        .into_path()
+        .map_err(|_| "Invalid backup destination.".to_string())?;
+
+    write_backup_atomically(&path, &encrypted_backup)
+        .map_err(|_| "Unable to save backup file.".to_string())?;
+
+    Ok(true)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let connection = database::open_database(app.handle())?;
             database::initialize_schema(&connection)?;
@@ -280,7 +434,8 @@ pub fn run() {
             list_credentials,
             get_credential,
             update_credential,
-            delete_credential
+            delete_credential,
+            create_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
