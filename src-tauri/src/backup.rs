@@ -1,5 +1,9 @@
 use rusqlite::backup::Backup;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use chacha20poly1305::{
@@ -25,6 +29,17 @@ pub enum BackupError {
 
     #[error("Snapshot deserialization failed: {0}")]
     SnapshotDeserialization(String),
+
+    #[error("File operation failed: {0}")]
+    Io(#[from] std::io::Error),
+
+    #[error(
+        "Database replacement failed and rollback also failed. Replacement: {replacement}. Rollback: {rollback}"
+    )]
+    RestoreRollback {
+        replacement: String,
+        rollback: String,
+    },
 
     #[error("Invalid backup format")]
     InvalidFormat,
@@ -172,6 +187,9 @@ pub fn decrypt_snapshot(
 /// Verifies the master password against the vault contained in the snapshot.
 /// Verifies the master password against the vault contained in the snapshot.
 /// Checks that decrypted bytes contain a healthy password-manager database.
+
+/// Checks that decrypted bytes contain a healthy password-manager database
+/// with the expected schema.
 fn validate_snapshot(snapshot: &[u8]) -> Result<(), BackupError> {
     let mut connection = Connection::open_in_memory().map_err(|_| BackupError::InvalidDatabase)?;
 
@@ -196,6 +214,7 @@ fn validate_snapshot(snapshot: &[u8]) -> Result<(), BackupError> {
         .deserialize(rusqlite::MAIN_DB, data, false)
         .map_err(|_| BackupError::InvalidDatabase)?;
 
+    // Verify SQLite database integrity.
     let integrity: String = connection
         .query_row("PRAGMA quick_check", [], |row| row.get(0))
         .map_err(|_| BackupError::InvalidDatabase)?;
@@ -204,23 +223,222 @@ fn validate_snapshot(snapshot: &[u8]) -> Result<(), BackupError> {
         return Err(BackupError::InvalidDatabase);
     }
 
-    let required_tables = ["vaults", "vault_keys", "credentials"];
+    // Verify the expected columns in each required table.
+    let required_schema: [(&str, &[&str]); 3] = [
+        ("vaults", &["id", "created_at"]),
+        (
+            "vault_keys",
+            &[
+                "id",
+                "vault_id",
+                "key_slot",
+                "salt",
+                "nonce",
+                "wrapped_key",
+                "argon2_memory_cost",
+                "argon2_iterations",
+                "argon2_parallelism",
+                "created_at",
+            ],
+        ),
+        (
+            "credentials",
+            &[
+                "id",
+                "vault_id",
+                "encrypted_data",
+                "nonce",
+                "created_at",
+                "updated_at",
+            ],
+        ),
+    ];
 
-    for table in required_tables {
-        let exists: bool = connection
-            .query_row(
-                "SELECT EXISTS(
-                    SELECT 1 FROM sqlite_master
-                    WHERE type = 'table' AND name = ?1
-                )",
-                [table],
-                |row| row.get(0),
-            )
+    for (table, expected_columns) in required_schema {
+        let query = format!("PRAGMA table_info({table})");
+
+        let mut statement = connection
+            .prepare(&query)
             .map_err(|_| BackupError::InvalidDatabase)?;
 
-        if !exists {
+        let columns: Vec<String> = statement
+            .query_map([], |row| row.get(1))
+            .map_err(|_| BackupError::InvalidDatabase)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| BackupError::InvalidDatabase)?;
+
+        if expected_columns
+            .iter()
+            .any(|expected| !columns.iter().any(|actual| actual == expected))
+        {
             return Err(BackupError::InvalidDatabase);
         }
+    }
+
+    // Reject records with broken foreign-key references.
+    let mut statement = connection
+        .prepare("PRAGMA foreign_key_check")
+        .map_err(|_| BackupError::InvalidDatabase)?;
+
+    let mut rows = statement
+        .query([])
+        .map_err(|_| BackupError::InvalidDatabase)?;
+
+    if rows
+        .next()
+        .map_err(|_| BackupError::InvalidDatabase)?
+        .is_some()
+    {
+        return Err(BackupError::InvalidDatabase);
+    }
+
+    Ok(())
+}
+
+static RESTORE_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// Replaces an existing database with a validated snapshot.
+///
+/// The caller must close the existing SQLite connection before calling
+/// this function. The previous database is preserved as a recovery file.
+pub fn replace_database_file(
+    database_path: &Path,
+    snapshot: &[u8],
+) -> Result<PathBuf, BackupError> {
+    // Never install a database that hasn't passed validation.
+    validate_snapshot(snapshot)?;
+
+    let parent = database_path.parent().ok_or(BackupError::InvalidDatabase)?;
+
+    if !database_path.is_file() {
+        return Err(BackupError::InvalidDatabase);
+    }
+
+    let file_name = database_path
+        .file_name()
+        .ok_or(BackupError::InvalidDatabase)?
+        .to_string_lossy();
+
+    // Write the complete snapshot to a unique temporary file first.
+    let (temp_path, mut temp_file) = loop {
+        let counter = RESTORE_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+
+        let candidate = parent.join(format!(
+            ".{file_name}.restore.{}.{}.tmp",
+            std::process::id(),
+            counter
+        ));
+
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => break (candidate, file),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(BackupError::Io(error)),
+        }
+    };
+
+    let write_result = (|| {
+        temp_file.write_all(snapshot)?;
+        temp_file.sync_all()?;
+        drop(temp_file);
+
+        // Preserve the original database under a unique recovery filename.
+        let recovery_path = loop {
+            let counter = RESTORE_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+
+            let candidate = parent.join(format!(
+                ".{file_name}.recovery.{}.{}.sqlite3",
+                std::process::id(),
+                counter
+            ));
+
+            if !candidate.exists() {
+                break candidate;
+            }
+        };
+
+        fs::rename(database_path, &recovery_path)?;
+
+        // Install the new database.
+        if let Err(replacement_error) = fs::rename(&temp_path, database_path) {
+            // If installation fails, put the original database back.
+            return match fs::rename(&recovery_path, database_path) {
+                Ok(()) => Err(BackupError::Io(replacement_error)),
+                Err(rollback_error) => Err(BackupError::RestoreRollback {
+                    replacement: replacement_error.to_string(),
+                    rollback: rollback_error.to_string(),
+                }),
+            };
+        }
+
+        Ok(recovery_path)
+    })();
+
+    if write_result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+
+    write_result
+}
+
+/// Restores the previous database after a failed restore attempt.
+///
+/// The caller must ensure no SQLite connection is open to either file.
+pub fn rollback_database_file(
+    database_path: &Path,
+    recovery_path: &Path,
+) -> Result<(), BackupError> {
+    if !recovery_path.is_file() {
+        return Err(BackupError::InvalidDatabase);
+    }
+
+    let parent = database_path.parent().ok_or(BackupError::InvalidDatabase)?;
+
+    let file_name = database_path
+        .file_name()
+        .ok_or(BackupError::InvalidDatabase)?
+        .to_string_lossy();
+
+    // Move the failed restored database out of the way.
+    let failed_path = loop {
+        let counter = RESTORE_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+
+        let candidate = parent.join(format!(
+            ".{file_name}.failed.{}.{}.sqlite3",
+            std::process::id(),
+            counter
+        ));
+
+        if !candidate.exists() {
+            break candidate;
+        }
+    };
+
+    if database_path.exists() {
+        fs::rename(database_path, &failed_path)?;
+    }
+
+    // Put the previous database back.
+    if let Err(rollback_error) = fs::rename(recovery_path, database_path) {
+        // Try to put the failed database back if rollback itself fails.
+        if failed_path.exists() {
+            if let Err(recovery_error) = fs::rename(&failed_path, database_path) {
+                return Err(BackupError::RestoreRollback {
+                    replacement: rollback_error.to_string(),
+                    rollback: recovery_error.to_string(),
+                });
+            }
+        }
+
+        return Err(BackupError::Io(rollback_error));
+    }
+
+    // The old database is back. Remove the failed restored database.
+    if failed_path.exists() {
+        fs::remove_file(failed_path)?;
     }
 
     Ok(())

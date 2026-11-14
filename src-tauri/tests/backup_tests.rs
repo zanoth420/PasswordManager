@@ -1,21 +1,34 @@
-use password_manager_lib::backup::{create_database_snapshot, decrypt_snapshot, encrypt_snapshot};
-use password_manager_lib::vault::create_vault;
+use password_manager_lib::backup::{
+    decrypt_snapshot, encrypt_snapshot, replace_database_file, rollback_database_file,
+};
+
 use rusqlite::Connection;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 fn create_valid_snapshot() -> Vec<u8> {
     let connection = Connection::open_in_memory().unwrap();
 
-    connection
-        .execute_batch(
-            "
-            CREATE TABLE vaults (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
-            CREATE TABLE vault_keys (id TEXT PRIMARY KEY, vault_id TEXT NOT NULL, key_slot TEXT NOT NULL);
-            CREATE TABLE credentials (id TEXT PRIMARY KEY, vault_id TEXT NOT NULL, encrypted_data BLOB NOT NULL);
-            ",
-        )
-        .unwrap();
+    password_manager_lib::database::initialize_schema(&connection).unwrap();
 
     connection.serialize(rusqlite::MAIN_DB).unwrap().to_vec()
+}
+
+static TEST_DIR_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn create_test_directory() -> PathBuf {
+    let counter = TEST_DIR_COUNTER.fetch_add(1, Ordering::Relaxed);
+
+    let path = std::env::temp_dir().join(format!(
+        "password-manager-restore-test-{}-{}",
+        std::process::id(),
+        counter
+    ));
+
+    fs::create_dir_all(&path).unwrap();
+
+    path
 }
 
 #[test]
@@ -76,4 +89,59 @@ fn database_missing_required_tables_is_rejected() {
     let backup = encrypt_snapshot(&snapshot, b"password").unwrap();
 
     assert!(decrypt_snapshot(&backup, b"password").is_err());
+}
+
+#[test]
+fn database_replacement_preserves_recovery_copy() {
+    let directory = create_test_directory();
+    let database_path = directory.join("password_manager.sqlite3");
+
+    let original_database = b"original database contents";
+    fs::write(&database_path, original_database).unwrap();
+
+    let snapshot = create_valid_snapshot();
+
+    let recovery_path = replace_database_file(&database_path, &snapshot).unwrap();
+
+    assert_eq!(fs::read(&database_path).unwrap(), snapshot);
+    assert_eq!(fs::read(&recovery_path).unwrap(), original_database);
+
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn invalid_snapshot_does_not_replace_existing_database() {
+    let directory = create_test_directory();
+    let database_path = directory.join("password_manager.sqlite3");
+
+    let original_database = b"original database contents";
+    fs::write(&database_path, original_database).unwrap();
+
+    let result = replace_database_file(&database_path, b"this is not a valid SQLite database");
+
+    assert!(result.is_err());
+    assert_eq!(fs::read(&database_path).unwrap(), original_database);
+
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn rollback_restores_previous_database() {
+    let directory = create_test_directory();
+    let database_path = directory.join("password_manager.sqlite3");
+
+    let original_database = b"original database contents";
+    fs::write(&database_path, original_database).unwrap();
+
+    let snapshot = create_valid_snapshot();
+
+    let recovery_path = replace_database_file(&database_path, &snapshot).unwrap();
+
+    rollback_database_file(&database_path, &recovery_path).unwrap();
+
+    assert_eq!(fs::read(&database_path).unwrap(), original_database);
+
+    assert!(!recovery_path.exists());
+
+    fs::remove_dir_all(directory).unwrap();
 }
