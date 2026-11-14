@@ -347,16 +347,32 @@ fn write_backup_atomically(destination: &std::path::Path, contents: &[u8]) -> st
 
 /// Creates an encrypted backup of the active vault.
 #[tauri::command]
+
 async fn create_backup(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     master_password: String,
 ) -> Result<bool, String> {
-    let master_password = Zeroizing::new(master_password);
+    // Ask for the destination before doing expensive work.
+    let Some(file_path) = app
+        .dialog()
+        .file()
+        .set_title("Save Password Manager Backup")
+        .set_file_name("password-manager-backup.pmbackup")
+        .add_filter("Password Manager Backup", &["pmbackup"])
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
 
-    // Create and encrypt the snapshot while holding locks in the
-    // established order: session first, then database.
-    let encrypted_backup = {
+    let path = file_path
+        .into_path()
+        .map_err(|_| "Invalid backup destination.".to_string())?;
+
+    let master_password = Zeroizing::new(master_password.into_bytes());
+
+    // Verify the password against the actual database, then snapshot it.
+    let snapshot = {
         let active_session = state
             .vault_session
             .lock()
@@ -366,49 +382,33 @@ async fn create_backup(
             .as_ref()
             .ok_or_else(|| "Unlock the vault first.".to_string())?;
 
+        let vault_id = session.vault_id().to_string();
+
         let connection = state
             .database
             .lock()
             .map_err(|_| "Database is unavailable".to_string())?;
 
-        // Verify the re-entered password against the active vault.
-        let _verified_key =
-            crate::vault::unlock_vault(&connection, session.vault_id(), master_password.as_bytes())
-                .map_err(|_| "Incorrect master password.".to_string())?;
+        crate::vault::unlock_vault(&connection, &vault_id, master_password.as_slice())
+            .map_err(|_| "Incorrect master password.".to_string())?;
 
-        let snapshot = backup::create_database_snapshot(&connection)
-            .map_err(|_| "Unable to create database snapshot.".to_string())?;
-
-        backup::encrypt_snapshot(&snapshot, master_password.as_bytes())
-            .map_err(|_| "Unable to encrypt backup.".to_string())?
+        backup::create_database_snapshot(&connection)
+            .map_err(|_| "Unable to create database snapshot.".to_string())?
     };
 
-    // The password is no longer needed.
-    drop(master_password);
-
-    // Ask the operating system where to save the encrypted backup.
-    let Some(file_path) = app
-        .dialog()
-        .file()
-        .set_title("Save Password Manager Backup")
-        .set_file_name("password-manager-backup.pmbackup")
-        .add_filter("Password Manager Backup", &["pmbackup"])
-        .blocking_save_file()
-    else {
-        // The user cancelled the dialog.
-        return Ok(false);
-    };
-
-    let path = file_path
-        .into_path()
-        .map_err(|_| "Invalid backup destination.".to_string())?;
+    // Encrypt the snapshot after releasing the database locks.
+    let encrypted_backup = tauri::async_runtime::spawn_blocking(move || {
+        backup::encrypt_snapshot(&snapshot, master_password.as_slice())
+            .map_err(|_| "Unable to encrypt backup.".to_string())
+    })
+    .await
+    .map_err(|_| "Backup processing failed unexpectedly.".to_string())??;
 
     write_backup_atomically(&path, &encrypted_backup)
         .map_err(|_| "Unable to save backup file.".to_string())?;
 
     Ok(true)
 }
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()

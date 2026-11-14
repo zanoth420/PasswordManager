@@ -23,6 +23,9 @@ pub enum BackupError {
     #[error("Invalid backup password")]
     InvalidPassword,
 
+    #[error("Snapshot deserialization failed: {0}")]
+    SnapshotDeserialization(String),
+
     #[error("Invalid backup format")]
     InvalidFormat,
 
@@ -32,32 +35,36 @@ pub enum BackupError {
     #[error("Backup does not contain a valid database")]
     InvalidDatabase,
 
-    #[error("Backup encryption failed")]
-    Encryption,
-
     #[error("Backup authentication failed")]
     Authentication,
 
     #[error("Unable to create database snapshot")]
     DatabaseSnapshot,
-}
 
+    #[error("Backup encryption failed")]
+    Encryption,
+}
 /// Creates a consistent in-memory SQLite snapshot.
 pub fn create_database_snapshot(source: &Connection) -> Result<Zeroizing<Vec<u8>>, BackupError> {
     let mut destination =
         Connection::open_in_memory().map_err(|_| BackupError::DatabaseSnapshot)?;
 
+    // Copy the source database into the in-memory destination.
     {
         let backup =
             Backup::new(source, &mut destination).map_err(|_| BackupError::DatabaseSnapshot)?;
-
-        let backup = backup;
 
         backup
             .run_to_completion(5, Duration::from_millis(50), None)
             .map_err(|_| BackupError::DatabaseSnapshot)?;
     }
 
+    // Normalize the snapshot for standalone in-memory use.
+    destination
+        .execute_batch("PRAGMA journal_mode = MEMORY;")
+        .map_err(|_| BackupError::DatabaseSnapshot)?;
+
+    // Serialize the completed snapshot.
     let snapshot = destination
         .serialize(rusqlite::MAIN_DB)
         .map_err(|_| BackupError::DatabaseSnapshot)?;
@@ -162,6 +169,8 @@ pub fn decrypt_snapshot(
     Ok(snapshot)
 }
 
+/// Verifies the master password against the vault contained in the snapshot.
+/// Verifies the master password against the vault contained in the snapshot.
 /// Checks that decrypted bytes contain a healthy password-manager database.
 fn validate_snapshot(snapshot: &[u8]) -> Result<(), BackupError> {
     let mut connection = Connection::open_in_memory().map_err(|_| BackupError::InvalidDatabase)?;

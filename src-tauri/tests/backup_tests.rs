@@ -1,4 +1,5 @@
-use password_manager_lib::backup::{decrypt_snapshot, encrypt_snapshot};
+use password_manager_lib::backup::{create_database_snapshot, decrypt_snapshot, encrypt_snapshot};
+use password_manager_lib::vault::create_vault;
 use rusqlite::Connection;
 
 fn create_valid_snapshot() -> Vec<u8> {
