@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction, FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -20,6 +20,9 @@ export function useCredentials(
   isVaultOpen: boolean,
   setError: Dispatch<SetStateAction<string>>,
 ) {
+  // Invalidates outstanding requests when credentials are reset.
+  const requestGeneration = useRef(0);
+
   const [credentials, setCredentials] = useState<CredentialSummary[]>([]);
   const [selectedCredential, setSelectedCredential] =
     useState<Credential | null>(null);
@@ -43,27 +46,48 @@ export function useCredentials(
     useState<Credential>({ ...emptyCredential });
   const [savingCredential, setSavingCredential] = useState(false);
 
-  async function refreshCredentials() {
+  function isCurrentRequest(generation: number) {
+    return generation === requestGeneration.current;
+  }
+
+  async function refreshCredentials(generation: number) {
     const result = await invoke<CredentialSummary[]>("list_credentials");
+
+    if (!isCurrentRequest(generation)) return;
+
     setCredentials(result);
   }
 
   useEffect(() => {
     if (!isVaultOpen) return;
 
+    const generation = requestGeneration.current;
+    let cancelled = false;
+
     async function loadCredentials() {
       try {
         const result = await invoke<CredentialSummary[]>("list_credentials");
+
+        if (cancelled || !isCurrentRequest(generation)) return;
+
         setCredentials(result);
       } catch {
+        if (cancelled || !isCurrentRequest(generation)) return;
+
         setError("Unable to load your credentials.");
       }
     }
 
     loadCredentials();
-  }, [isVaultOpen,setError]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isVaultOpen, setError]);
 
   async function handleOpenCredential(id: string) {
+    const generation = requestGeneration.current;
+
     setError("");
     setShowPassword(false);
     setIsEditingCredential(false);
@@ -74,16 +98,22 @@ export function useCredentials(
         credentialId: id,
       });
 
+      if (!isCurrentRequest(generation)) return;
+
       setSelectedCredential(result);
       setSelectedCredentialId(id);
     } catch (err) {
+      if (!isCurrentRequest(generation)) return;
+
       setError(
         typeof err === "string"
           ? err
           : "Unable to open this credential.",
       );
     } finally {
-      setOpeningCredentialId(null);
+      if (isCurrentRequest(generation)) {
+        setOpeningCredentialId(null);
+      }
     }
   }
 
@@ -91,6 +121,7 @@ export function useCredentials(
     setSelectedCredential(null);
     setSelectedCredentialId(null);
     setIsEditingCredential(false);
+    setEditedCredential({ ...emptyCredential });
     setShowPassword(false);
     setError("");
   }
@@ -138,6 +169,8 @@ export function useCredentials(
       notes: editedCredential.notes?.trim() || null,
     };
 
+    const generation = requestGeneration.current;
+
     setSavingCredential(true);
 
     try {
@@ -146,19 +179,28 @@ export function useCredentials(
         credential: updatedCredential,
       });
 
-      await refreshCredentials();
+      if (!isCurrentRequest(generation)) return;
+
+      await refreshCredentials(generation);
+
+      if (!isCurrentRequest(generation)) return;
 
       setSelectedCredential(updatedCredential);
       setIsEditingCredential(false);
+      setEditedCredential({ ...emptyCredential });
       setShowPassword(false);
     } catch (err) {
+      if (!isCurrentRequest(generation)) return;
+
       setError(
         typeof err === "string"
           ? err
           : "Unable to update the credential.",
       );
     } finally {
-      setSavingCredential(false);
+      if (isCurrentRequest(generation)) {
+        setSavingCredential(false);
+      }
     }
   }
 
@@ -175,6 +217,8 @@ export function useCredentials(
   async function handleDeleteCredential() {
     if (!selectedCredentialId || deletingCredential) return;
 
+    const generation = requestGeneration.current;
+
     setDeletingCredential(true);
     setError("");
 
@@ -183,21 +227,30 @@ export function useCredentials(
         credentialId: selectedCredentialId,
       });
 
-      await refreshCredentials();
+      if (!isCurrentRequest(generation)) return;
+
+      await refreshCredentials(generation);
+
+      if (!isCurrentRequest(generation)) return;
 
       setSelectedCredential(null);
       setSelectedCredentialId(null);
+      setEditedCredential({ ...emptyCredential });
       setShowPassword(false);
       setIsEditingCredential(false);
       setShowDeleteConfirmation(false);
     } catch (err) {
+      if (!isCurrentRequest(generation)) return;
+
       setError(
         typeof err === "string"
           ? err
           : "Unable to delete the credential.",
       );
     } finally {
-      setDeletingCredential(false);
+      if (isCurrentRequest(generation)) {
+        setDeletingCredential(false);
+      }
     }
   }
 
@@ -219,6 +272,8 @@ export function useCredentials(
       return;
     }
 
+    const generation = requestGeneration.current;
+
     setSavingCredential(true);
 
     try {
@@ -232,30 +287,50 @@ export function useCredentials(
         },
       });
 
-      await refreshCredentials();
+      if (!isCurrentRequest(generation)) return;
+
+      await refreshCredentials(generation);
+
+      if (!isCurrentRequest(generation)) return;
 
       setNewCredential({ ...emptyCredential });
       setShowAddForm(false);
     } catch (err) {
+      if (!isCurrentRequest(generation)) return;
+
       setError(
         typeof err === "string"
           ? err
           : "Unable to save the credential.",
       );
     } finally {
-      setSavingCredential(false);
+      if (isCurrentRequest(generation)) {
+        setSavingCredential(false);
+      }
     }
   }
 
   function resetCredentials() {
+    // Invalidate every outstanding credential request.
+    requestGeneration.current += 1;
+
     setCredentials([]);
     setSelectedCredential(null);
     setSelectedCredentialId(null);
+
     setIsEditingCredential(false);
+    setEditedCredential({ ...emptyCredential });
+
+    setDeletingCredential(false);
+    setShowDeleteConfirmation(false);
     setShowPassword(false);
+    setOpeningCredentialId(null);
+
     setSearch("");
-    setNewCredential({ ...emptyCredential });
+
     setShowAddForm(false);
+    setNewCredential({ ...emptyCredential });
+    setSavingCredential(false);
   }
 
   return {
