@@ -62,7 +62,7 @@ impl Credential {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
 pub struct CredentialSummary {
     pub id: String,
     pub title: String,
