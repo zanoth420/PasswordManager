@@ -68,6 +68,44 @@ fn lock_vault(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// Changes the master password of the currently unlocked vault.
+#[tauri::command]
+fn change_master_password(
+    state: State<'_, AppState>,
+    current_password: String,
+    new_password: String,
+) -> Result<(), String> {
+    let current_password = Zeroizing::new(current_password);
+    let new_password = Zeroizing::new(new_password);
+
+    // Follow the application's lock order: session, then database.
+    let active_session = state
+        .vault_session
+        .lock()
+        .map_err(|_| "Vault session is unavailable".to_string())?;
+
+    let session = active_session
+        .as_ref()
+        .ok_or_else(|| "Unlock the vault first.".to_string())?;
+
+    let mut connection = state
+        .database
+        .lock()
+        .map_err(|_| "Database is unavailable".to_string())?;
+
+    crate::vault::change_master_password(
+        &mut connection,
+        session.vault_id(),
+        current_password.as_bytes(),
+        new_password.as_bytes(),
+    )
+    .map_err(|_| {
+        "Unable to change master password. Check your current password and try again.".to_string()
+    })?;
+
+    Ok(())
+}
+
 /// Reports whether a vault session currently exists.
 #[tauri::command]
 fn is_vault_unlocked(state: State<'_, AppState>) -> Result<bool, String> {
@@ -598,6 +636,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             unlock_vault,
             lock_vault,
+            change_master_password,
             create_vault,
             get_existing_vault,
             is_vault_unlocked,
