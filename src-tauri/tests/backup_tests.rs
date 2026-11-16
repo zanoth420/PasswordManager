@@ -104,7 +104,7 @@ fn invalid_sqlite_snapshot_is_rejected() {
 
 #[test]
 fn database_missing_required_tables_is_rejected() {
-    let connection = Connection::open_in_memory().unwrap();
+    let mut connection = Connection::open_in_memory().unwrap();
 
     connection
         .execute_batch("CREATE TABLE unrelated (id INTEGER PRIMARY KEY);")
