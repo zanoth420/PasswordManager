@@ -5,7 +5,7 @@ use tauri_plugin_dialog::DialogExt;
 use zeroize::Zeroizing;
 
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::windows::ffi::OsStrExt;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -474,20 +474,26 @@ async fn restore_backup(
 
     // Read and decrypt the backup outside the database locks.
     let snapshot = tauri::async_runtime::spawn_blocking(move || {
-        let metadata = std::fs::metadata(&path)
+        let file = std::fs::File::open(&path)
             .map_err(|_| "Unable to read the selected backup file.".to_string())?;
 
-        if !metadata.is_file() {
+        if !file
+            .metadata()
+            .map_err(|_| "Unable to read the selected backup file.".to_string())?
+            .is_file()
+        {
             return Err("The selected backup is not a file.".to_string());
         }
 
-        if metadata.len() > backup::MAX_BACKUP_SIZE as u64 {
-            return Err("The selected backup is too large.".to_string());
-        }
+        let mut encrypted_backup = Vec::new();
 
-        let encrypted_backup = std::fs::read(&path)
+        file.take(backup::MAX_BACKUP_SIZE as u64 + 1)
+            .read_to_end(&mut encrypted_backup)
             .map_err(|_| "Unable to read the selected backup file.".to_string())?;
 
+        if encrypted_backup.len() > backup::MAX_BACKUP_SIZE {
+            return Err("The selected backup is too large.".to_string());
+        }
         backup::decrypt_snapshot(&encrypted_backup, master_password.as_slice())
             .map_err(|error| format!("Backup restore error: {error:?}"))
     })
