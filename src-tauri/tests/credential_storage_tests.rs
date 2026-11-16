@@ -50,7 +50,7 @@ fn credential_crud_round_trip() {
 
     // GET
     let retrieved = get_credential(&connection, &session, &id).unwrap();
-    assert_eq!(retrieved, original);
+    assert!(retrieved == original);
 
     // UPDATE
     let updated = Credential {
@@ -64,7 +64,7 @@ fn credential_crud_round_trip() {
     update_credential(&connection, &session, &id, &updated).unwrap();
 
     let retrieved = get_credential(&connection, &session, &id).unwrap();
-    assert_eq!(retrieved, updated);
+    assert!(retrieved == updated);
 
     // DELETE
     delete_credential(&connection, &session, &id).unwrap();

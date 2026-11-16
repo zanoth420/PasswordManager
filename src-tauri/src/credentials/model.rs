@@ -7,7 +7,7 @@ pub const MAX_PASSWORD_BYTES: usize = 4_096;
 pub const MAX_NOTES_BYTES: usize = 16_384;
 pub const MAX_SERIALIZED_CREDENTIAL_BYTES: usize = 32 * 1024;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
 pub struct Credential {
     pub title: String,
     pub website: Option<String>,

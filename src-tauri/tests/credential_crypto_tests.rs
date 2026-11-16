@@ -30,7 +30,7 @@ fn credential_encryption_round_trip() {
     )
     .unwrap();
 
-    assert_eq!(credential, decrypted);
+    assert!(credential == decrypted);
 }
 
 #[test]
