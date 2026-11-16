@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import Message from "./Message";
 
 import "./PasswordGenerator.css";
 
@@ -7,6 +8,25 @@ type PasswordGeneratorProps = {
   onCopyPassword: (password: string) => void;
   onUsePassword: (password: string) => void;
 };
+
+type CheckboxProps = {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+};
+
+function Checkbox({ label, checked, onChange }: CheckboxProps) {
+  return (
+    <label className="generator-checkbox">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {label}
+    </label>
+  );
+}
 
 export default function PasswordGenerator({
   onCopyPassword,
@@ -25,15 +45,39 @@ export default function PasswordGenerator({
   const [error, setError] = useState("");
 
   const hasCharacterType =
-    includeLowercase ||
-    includeUppercase ||
-    includeNumbers ||
-    includeSymbols;
+    includeLowercase || includeUppercase || includeNumbers || includeSymbols;
 
-  function clearGeneratedPassword() {
-    setGeneratedPassword("");
-    setError("");
+  // Any option change invalidates the previously generated password.
+  function updateOption<T>(setter: (value: T) => void) {
+    return (value: T) => {
+      setter(value);
+      setGeneratedPassword("");
+      setError("");
+    };
   }
+
+  const characterTypes = [
+    {
+      label: "Lowercase (a–z)",
+      checked: includeLowercase,
+      onChange: updateOption(setIncludeLowercase),
+    },
+    {
+      label: "Uppercase (A–Z)",
+      checked: includeUppercase,
+      onChange: updateOption(setIncludeUppercase),
+    },
+    {
+      label: "Numbers (0–9)",
+      checked: includeNumbers,
+      onChange: updateOption(setIncludeNumbers),
+    },
+    {
+      label: "Symbols (!@#$...)",
+      checked: includeSymbols,
+      onChange: updateOption(setIncludeSymbols),
+    },
+  ];
 
   async function handleGenerate() {
     setGenerating(true);
@@ -83,7 +127,9 @@ export default function PasswordGenerator({
       <div className="generator-options">
         <div className="generator-length">
           <div className="generator-option-heading">
-            <label htmlFor="generator-length" className="field-label">Password length</label>
+            <label htmlFor="generator-length" className="field-label">
+              Password length
+            </label>
             <span>{length} characters</span>
           </div>
 
@@ -93,10 +139,9 @@ export default function PasswordGenerator({
             min={8}
             max={64}
             value={length}
-            onChange={(event) => {
-              setLength(Number(event.target.value));
-              clearGeneratedPassword();
-            }}
+            onChange={(event) =>
+              updateOption(setLength)(Number(event.target.value))
+            }
           />
         </div>
 
@@ -104,70 +149,20 @@ export default function PasswordGenerator({
           <span className="field-label">Character types</span>
 
           <div className="generator-checkboxes">
-            <label className="generator-checkbox">
-              <input
-                type="checkbox"
-                checked={includeLowercase}
-                onChange={(event) => {
-                  setIncludeLowercase(event.target.checked);
-                  clearGeneratedPassword();
-                }}
-              />
-              Lowercase (a–z)
-            </label>
-
-            <label className="generator-checkbox">
-              <input
-                type="checkbox"
-                checked={includeUppercase}
-                onChange={(event) => {
-                  setIncludeUppercase(event.target.checked);
-                  clearGeneratedPassword();
-                }}
-              />
-              Uppercase (A–Z)
-            </label>
-
-            <label className="generator-checkbox">
-              <input
-                type="checkbox"
-                checked={includeNumbers}
-                onChange={(event) => {
-                  setIncludeNumbers(event.target.checked);
-                  clearGeneratedPassword();
-                }}
-              />
-              Numbers (0–9)
-            </label>
-
-            <label className="generator-checkbox">
-              <input
-                type="checkbox"
-                checked={includeSymbols}
-                onChange={(event) => {
-                  setIncludeSymbols(event.target.checked);
-                  clearGeneratedPassword();
-                }}
-              />
-              Symbols (!@#$...)
-            </label>
+            {characterTypes.map((option) => (
+              <Checkbox key={option.label} {...option} />
+            ))}
           </div>
         </div>
 
-        <label className="generator-checkbox">
-          <input
-            type="checkbox"
-            checked={excludeAmbiguous}
-            onChange={(event) => {
-              setExcludeAmbiguous(event.target.checked);
-              clearGeneratedPassword();
-            }}
-          />
-          Exclude ambiguous characters (O, 0, l, 1)
-        </label>
+        <Checkbox
+          label="Exclude ambiguous characters (O, 0, l, 1)"
+          checked={excludeAmbiguous}
+          onChange={updateOption(setExcludeAmbiguous)}
+        />
       </div>
 
-      {error && <p className="message message-error">{error}</p>}
+      <Message variant="error" text={error} />
 
       <div className="generator-result">
         <input
@@ -197,7 +192,7 @@ export default function PasswordGenerator({
             disabled={!generatedPassword}
             onClick={() => onUsePassword(generatedPassword)}
           >
-            Use in New Credential
+            Use in new credential
           </button>
         </div>
       </div>

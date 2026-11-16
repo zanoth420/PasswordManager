@@ -1,0 +1,92 @@
+import type { FormEvent } from "react";
+import type { Credential } from "../types/credential";
+import FormActions from "./FormActions";
+import FormPanel from "./FormPanel";
+import TextField from "./TextField";
+
+type CredentialFormProps = {
+  // Prefix for input ids so the add and edit forms never clash.
+  idPrefix: string;
+  title: string;
+  submitLabel: string;
+  credential: Credential;
+  saving: boolean;
+  onChange: (credential: Credential) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onCancel: () => void;
+};
+
+// Shared form for creating and editing a credential.
+export default function CredentialForm({
+  idPrefix,
+  title,
+  submitLabel,
+  credential,
+  saving,
+  onChange,
+  onSubmit,
+  onCancel,
+}: CredentialFormProps) {
+  function update(field: keyof Credential, value: string) {
+    onChange({ ...credential, [field]: value });
+  }
+
+  return (
+    <FormPanel title={title} onSubmit={onSubmit}>
+      <TextField
+        id={`${idPrefix}-title`}
+        label="Title *"
+        placeholder="e.g. Google"
+        value={credential.title}
+        onChange={(value) => update("title", value)}
+        disabled={saving}
+        autoFocus
+      />
+
+      <TextField
+        id={`${idPrefix}-website`}
+        label="Website"
+        placeholder="https://example.com"
+        value={credential.website ?? ""}
+        onChange={(value) => update("website", value)}
+        disabled={saving}
+      />
+
+      <TextField
+        id={`${idPrefix}-username`}
+        label="Username / Email"
+        placeholder="Enter username or email"
+        value={credential.username ?? ""}
+        onChange={(value) => update("username", value)}
+        disabled={saving}
+      />
+
+      <TextField
+        id={`${idPrefix}-password`}
+        label="Password *"
+        type="password"
+        placeholder="Enter password"
+        value={credential.password}
+        onChange={(value) => update("password", value)}
+        disabled={saving}
+      />
+
+      <TextField
+        id={`${idPrefix}-notes`}
+        label="Notes"
+        placeholder="Additional information..."
+        value={credential.notes ?? ""}
+        onChange={(value) => update("notes", value)}
+        disabled={saving}
+        multiline
+      />
+
+      <FormActions
+        busy={saving}
+        submitLabel={submitLabel}
+        busyLabel="Saving..."
+        onCancel={onCancel}
+      />
+    </FormPanel>
+  );
+}

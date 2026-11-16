@@ -1,3 +1,7 @@
+import type { FormEvent } from "react";
+import Brand from "../components/Brand";
+import Message from "../components/Message";
+import TextField from "../components/TextField";
 
 type AuthScreenProps = {
   isCreating: boolean;
@@ -8,7 +12,7 @@ type AuthScreenProps = {
   backupMessage: string;
   onPasswordChange: (value: string) => void;
   onConfirmPasswordChange: (value: string) => void;
-  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 };
 
 export default function AuthScreen({
@@ -22,13 +26,13 @@ export default function AuthScreen({
   onConfirmPasswordChange,
   onSubmit,
 }: AuthScreenProps) {
+  let submitLabel = isCreating ? "Create vault" : "Unlock vault";
+  if (busy) submitLabel = "Please wait...";
+
   return (
     <main className="app-shell centered">
       <section className="auth-panel">
-        <div className="brand">
-          <span className="brand-icon">◆</span>
-          <span>Vault</span>
-        </div>
+        <Brand />
 
         <div className="auth-heading">
           <h1>{isCreating ? "Create your vault" : "Welcome back"}</h1>
@@ -40,57 +44,39 @@ export default function AuthScreen({
         </div>
 
         <form onSubmit={onSubmit} className="form auth-form">
-          <div className="form-field">
-            <label htmlFor="master-password" className="field-label">
-              Master password
-            </label>
-
-            <input
-              id="master-password"
-              className="field"
-              type="password"
-              value={password}
-              onChange={(e) => onPasswordChange(e.target.value)}
-              placeholder="Enter your master password"
-              autoComplete={isCreating ? "new-password" : "current-password"}
-              autoFocus
-              disabled={busy}
-            />
-          </div>
+          <TextField
+            id="master-password"
+            label="Master password"
+            type="password"
+            value={password}
+            onChange={onPasswordChange}
+            placeholder="Enter your master password"
+            autoComplete={isCreating ? "new-password" : "current-password"}
+            autoFocus
+            disabled={busy}
+          />
 
           {isCreating && (
-            <div className="form-field">
-              <label htmlFor="confirm-password" className="field-label">
-                Confirm master password
-              </label>
-
-              <input
-                id="confirm-password"
-                className="field"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => onConfirmPasswordChange(e.target.value)}
-                placeholder="Re-enter your master password"
-                autoComplete="new-password"
-                disabled={busy}
-              />
-            </div>
+            <TextField
+              id="confirm-password"
+              label="Confirm master password"
+              type="password"
+              value={confirmPassword}
+              onChange={onConfirmPasswordChange}
+              placeholder="Re-enter your master password"
+              autoComplete="new-password"
+              disabled={busy}
+            />
           )}
 
-          {error && <p className="message message-error">{error}</p>}
+          <Message variant="error" text={error} />
 
           <button className="btn btn-primary btn-block" disabled={busy}>
-            {busy
-              ? "Please wait..."
-              : isCreating
-                ? "Create vault"
-                : "Unlock vault"}
+            {submitLabel}
           </button>
         </form>
 
-        {backupMessage && (
-          <p className="message message-success">{backupMessage}</p>
-        )}
+        <Message variant="success" text={backupMessage} />
 
         <p className="security-note">
           <span>●</span> Your data stays on this device.
