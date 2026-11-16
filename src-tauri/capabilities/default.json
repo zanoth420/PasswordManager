@@ -17,6 +17,10 @@
     "allow-update-credential",
     "allow-delete-credential",
     "allow-create-backup",
-    "allow-restore-backup"
+    "allow-restore-backup",
+    "clipboard-manager:allow-write-secret",
+    "clipboard-manager:allow-read-text",
+    "clipboard-manager:allow-clear",
+    "allow-generate-password"
   ]
 }

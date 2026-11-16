@@ -12,6 +12,7 @@ type CredentialDetailsScreenProps = {
   error: string;
   showDeleteConfirmation: boolean;
   onTogglePassword: () => void;
+  onCopyPassword: () => void;
   onBack: () => void;
   onLock: () => void;
   onEdit: () => void;
@@ -22,6 +23,7 @@ type CredentialDetailsScreenProps = {
   onSaveEdit: (event: FormEvent<HTMLFormElement>) => void;
   onCancelEdit: () => void;
 };
+
 function CredentialDetailsScreen({
   credential,
   editedCredential,
@@ -31,6 +33,7 @@ function CredentialDetailsScreen({
   deleting,
   error,
   onTogglePassword,
+  onCopyPassword,
   onBack,
   onLock,
   onEdit,
@@ -178,12 +181,23 @@ function CredentialDetailsScreen({
                     {showPassword ? credential.password : "••••••••••••"}
                   </p>
 
-                  <button
-                    className="reveal-button"
-                    onClick={onTogglePassword}
-                  >
-                    {showPassword ? "Hide" : "Reveal"}
-                  </button>
+                  <div>
+                    <button
+                      type="button"
+                      className="reveal-button"
+                      onClick={onTogglePassword}
+                    >
+                      {showPassword ? "Hide" : "Reveal"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="reveal-button"
+                      onClick={onCopyPassword}
+                    >
+                      Copy
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -211,33 +225,34 @@ function CredentialDetailsScreen({
                 Delete credential
               </button>
             </div>
+
             {showDeleteConfirmation && (
-            <div className="details-panel">
-              <p>Are you sure you want to permanently delete this credential?</p>
+              <div className="details-panel">
+                <p>
+                  Are you sure you want to permanently delete this credential?
+                </p>
 
-              <div className="form-actions">
-                <button
-                  type="button"
-                  className="cancel-button"
-                  onClick={onCancelDelete}
-                  disabled={deleting}
-                >
-                  Cancel
-                </button>
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className="cancel-button"
+                    onClick={onCancelDelete}
+                    disabled={deleting}
+                  >
+                    Cancel
+                  </button>
 
-                <button
-                  type="button"
-                  className="cancel-button"
-                  onClick={onConfirmDelete}
-                  disabled={deleting}
-                >
-                  {deleting ? "Deleting..." : "Confirm delete"}
-                </button>
+                  <button
+                    type="button"
+                    className="cancel-button"
+                    onClick={onConfirmDelete}
+                    disabled={deleting}
+                  >
+                    {deleting ? "Deleting..." : "Confirm delete"}
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-
-
+            )}
           </>
         )}
       </section>

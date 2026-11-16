@@ -63,7 +63,7 @@ export function useBackups(
     setBackupMessage("");
 
     if (!restorePassword) {
-      setError("Please enter your master password.");
+      setError("Enter the master password that was active when this backup was created.");
       return;
     }
 

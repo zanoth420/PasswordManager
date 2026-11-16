@@ -1,6 +1,7 @@
 
 import type { FormEvent } from "react";
 import type { Credential, CredentialSummary } from "../types/credential";
+import PasswordGenerator from "../components/PasswordGenerator";
 
 type VaultScreenProps = {
   credentials: CredentialSummary[];
@@ -17,6 +18,8 @@ type VaultScreenProps = {
   onCreateCredential: (event: FormEvent<HTMLFormElement>) => void;
   onCancelAdd: () => void;
   onOpenCredential: (id: string) => void;
+
+  // Backup props
   showBackupForm: boolean;
   backupPassword: string;
   creatingBackup: boolean;
@@ -25,6 +28,8 @@ type VaultScreenProps = {
   onBackupClick: () => void;
   onCreateBackup: (event: FormEvent<HTMLFormElement>) => void;
   onCancelBackup: () => void;
+
+  // Restore backup props
   showRestoreForm: boolean;
   restorePassword: string;
   restoringBackup: boolean;
@@ -32,6 +37,24 @@ type VaultScreenProps = {
   onRestoreClick: () => void;
   onRestoreBackup: (event: FormEvent<HTMLFormElement>) => void;
   onCancelRestore: () => void;
+
+  // Change master password props
+  showPasswordChangeForm: boolean;
+  currentMasterPassword: string;
+  newMasterPassword: string;
+  confirmNewMasterPassword: string;
+  changingMasterPassword: boolean;
+  passwordChangeMessage: string;
+  onCurrentMasterPasswordChange: (value: string) => void;
+  onNewMasterPasswordChange: (value: string) => void;
+  onConfirmNewMasterPasswordChange: (value: string) => void;
+  onPasswordChangeClick: () => void;
+  onChangeMasterPassword: (event: FormEvent<HTMLFormElement>) => void;
+  onCancelPasswordChange: () => void;
+
+  // Generated Password
+  onCopyGeneratedPassword: (password: string) => void;
+  onUseGeneratedPassword: (password: string) => void;
 };
 
 export default function VaultScreen({
@@ -49,6 +72,8 @@ export default function VaultScreen({
   onCreateCredential,
   onCancelAdd,
   onOpenCredential,
+
+  // Backup props
   showBackupForm,
   backupPassword,
   creatingBackup,
@@ -57,6 +82,8 @@ export default function VaultScreen({
   onBackupClick,
   onCreateBackup,
   onCancelBackup,
+
+  // Restore backup props
   showRestoreForm,
   restorePassword,
   restoringBackup,
@@ -64,6 +91,24 @@ export default function VaultScreen({
   onRestoreClick,
   onRestoreBackup,
   onCancelRestore,
+
+  // Change master password props
+  showPasswordChangeForm,
+  currentMasterPassword,
+  newMasterPassword,
+  confirmNewMasterPassword,
+  changingMasterPassword,
+  passwordChangeMessage,
+  onCurrentMasterPasswordChange,
+  onNewMasterPasswordChange,
+  onConfirmNewMasterPasswordChange,
+  onPasswordChangeClick,
+  onChangeMasterPassword,
+  onCancelPasswordChange,
+
+  // Generate Password
+  onCopyGeneratedPassword,
+  onUseGeneratedPassword,
 }: VaultScreenProps) {
   const filteredCredentials = credentials.filter((item) => {
     const query = search.toLowerCase();
@@ -83,6 +128,7 @@ export default function VaultScreen({
           <span>Vault</span>
         </div>
 
+        {/* Lock vault button */}
         <button className="lock-button" onClick={onLock}>
           Lock vault
         </button>
@@ -100,10 +146,12 @@ export default function VaultScreen({
               {credentials.length} saved
             </span>
 
+            {/* Add new credential button */}
             <button className="add-button" type="button" onClick={onAddClick}>
               + Add new
             </button>
 
+            {/* Create backup button */}
             <button
               className="backup-button"
               type="button"
@@ -112,6 +160,7 @@ export default function VaultScreen({
               Create Backup
             </button>
 
+            {/* Restore backup button */}
             <button
               className="backup-button"
               type="button"
@@ -119,16 +168,36 @@ export default function VaultScreen({
             >
               Restore Backup
             </button>
+
+            {/* Change master password button */}
+            <button
+              className="backup-button"
+              type="button"
+              onClick={onPasswordChangeClick}
+            >
+              Change Master Password
+            </button>
           </div>
         </div>
+          <PasswordGenerator
+            onCopyPassword={onCopyGeneratedPassword}
+            onUsePassword={onUseGeneratedPassword}
+          />
+        
 
+        {/* Create backup form */}
         {showBackupForm && (
           <form className="credential-form" onSubmit={onCreateBackup}>
             <h2>Create encrypted backup</h2>
 
             <p className="backup-description">
-              Enter your master password to verify your identity
-              and create an encrypted backup of your vault.
+              Enter the master password that was active when this backup
+              was created. Changing your current vault password does not
+              change the password protecting older backups.
+            </p>
+
+            <p className="backup-description">
+              Your current vault will be replaced by the selected backup.
             </p>
 
             <label htmlFor="backup-password">Master password</label>
@@ -144,6 +213,7 @@ export default function VaultScreen({
             />
 
             <div className="form-actions">
+              {/* Cancel backup button */}
               <button
                 type="button"
                 className="cancel-button"
@@ -153,6 +223,7 @@ export default function VaultScreen({
                 Cancel
               </button>
 
+              {/* Save backup button */}
               <button
                 type="submit"
                 className="primary-button"
@@ -164,6 +235,7 @@ export default function VaultScreen({
           </form>
         )}
 
+        {/* Restore backup form */}
         {showRestoreForm && (
           <form className="credential-form" onSubmit={onRestoreBackup}>
             <h2>Restore encrypted backup</h2>
@@ -186,6 +258,7 @@ export default function VaultScreen({
             />
 
             <div className="form-actions">
+              {/* Cancel restore button */}
               <button
                 type="button"
                 className="cancel-button"
@@ -195,6 +268,7 @@ export default function VaultScreen({
                 Cancel
               </button>
 
+              {/* Choose backup button */}
               <button
                 type="submit"
                 className="primary-button"
@@ -206,10 +280,103 @@ export default function VaultScreen({
           </form>
         )}
 
+        {/* Change master password form */}
+        {showPasswordChangeForm && (
+          <form
+            className="credential-form"
+            onSubmit={onChangeMasterPassword}
+          >
+            <h2>Change master password</h2>
+
+            <p className="backup-description">
+              Enter your current password and choose a new master password.
+            </p>
+
+            <label htmlFor="current-master-password">
+              Current master password
+            </label>
+
+            <input
+              id="current-master-password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Enter current master password"
+              value={currentMasterPassword}
+              onChange={(e) =>
+                onCurrentMasterPasswordChange(e.target.value)
+              }
+              disabled={changingMasterPassword}
+              autoFocus
+            />
+
+            <label htmlFor="new-master-password">
+              New master password
+            </label>
+
+            <input
+              id="new-master-password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Enter new master password"
+              value={newMasterPassword}
+              onChange={(e) =>
+                onNewMasterPasswordChange(e.target.value)
+              }
+              disabled={changingMasterPassword}
+            />
+
+            <label htmlFor="confirm-new-master-password">
+              Confirm new master password
+            </label>
+
+            <input
+              id="confirm-new-master-password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Confirm new master password"
+              value={confirmNewMasterPassword}
+              onChange={(e) =>
+                onConfirmNewMasterPasswordChange(e.target.value)
+              }
+              disabled={changingMasterPassword}
+            />
+
+            <div className="form-actions">
+              {/* Cancel password change button */}
+              <button
+                type="button"
+                className="cancel-button"
+                disabled={changingMasterPassword}
+                onClick={onCancelPasswordChange}
+              >
+                Cancel
+              </button>
+
+              {/* Confirm password change button */}
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={changingMasterPassword}
+              >
+                {changingMasterPassword
+                  ? "Changing password..."
+                  : "Change Password"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Password change success message */}
+        {passwordChangeMessage && (
+          <p className="success-message">{passwordChangeMessage}</p>
+        )}
+
+        {/* Backup success message */}
         {backupMessage && (
           <p className="success-message">{backupMessage}</p>
         )}
 
+        {/* Add new credential form */}
         {showAddForm && (
           <form className="credential-form" onSubmit={onCreateCredential}>
             <h2>New credential</h2>
@@ -291,6 +458,7 @@ export default function VaultScreen({
             />
 
             <div className="form-actions">
+              {/* Cancel add credential button */}
               <button
                 type="button"
                 className="cancel-button"
@@ -300,6 +468,7 @@ export default function VaultScreen({
                 Cancel
               </button>
 
+              {/* Save credential button */}
               <button
                 type="submit"
                 className="primary-button"
@@ -311,6 +480,7 @@ export default function VaultScreen({
           </form>
         )}
 
+        {/* Search credentials */}
         <input
           className="search-input"
           type="search"
@@ -319,8 +489,10 @@ export default function VaultScreen({
           onChange={(e) => onSearchChange(e.target.value)}
         />
 
+        {/* Error message */}
         {error && <p className="error-message">{error}</p>}
 
+        {/* Credential list / empty state */}
         {filteredCredentials.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">◆</div>

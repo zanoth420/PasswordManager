@@ -13,6 +13,7 @@ fn main() {
             "delete_credential",
             "create_backup",
             "restore_backup",
+            "generate_password",
         ]),
     ))
     .expect("failed to run tauri-build");

@@ -29,6 +29,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 zeroize = { version = "1", features = ["zeroize_derive"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-clipboard-manager = "2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -38,3 +39,11 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Optimize the Argon2 crates in debug/test builds too; unoptimized Argon2id
+# at 256 MiB makes `cargo test` and `tauri dev` unlocks very slow.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
