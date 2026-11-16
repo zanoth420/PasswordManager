@@ -6,12 +6,13 @@ use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::vault::unlock_vault;
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit, Payload},
 };
 use rand::{RngCore, rngs::OsRng};
-use rusqlite::{Connection, serialize::OwnedData};
+use rusqlite::{Connection, OptionalExtension, serialize::OwnedData};
 use zeroize::Zeroizing;
 
 use crate::crypto::{NONCE_SIZE, SALT_SIZE, derive_wrapping_key, generate_salt};
@@ -201,7 +202,7 @@ pub fn decrypt_snapshot(
 
     normalize_snapshot_header(&mut snapshot)?;
 
-    validate_snapshot(&snapshot)?;
+    validate_snapshot(&snapshot, Some(master_password))?;
 
     Ok(snapshot)
 }
@@ -212,7 +213,7 @@ pub fn decrypt_snapshot(
 
 /// Checks that decrypted bytes contain a healthy password-manager database
 /// with the expected schema.
-fn validate_snapshot(snapshot: &[u8]) -> Result<(), BackupError> {
+fn validate_snapshot(snapshot: &[u8], master_password: Option<&[u8]>) -> Result<(), BackupError> {
     let mut connection = Connection::open_in_memory().map_err(|_| BackupError::InvalidDatabase)?;
 
     let size: rusqlite::ffi::sqlite3_uint64 = snapshot
@@ -318,6 +319,19 @@ fn validate_snapshot(snapshot: &[u8]) -> Result<(), BackupError> {
         return Err(BackupError::InvalidDatabase);
     }
 
+    // Verify that the supplied password actually unlocks the vault
+    // contained in this snapshot.
+    if let Some(master_password) = master_password {
+        let vault_id: String = connection
+            .query_row("SELECT id FROM vaults LIMIT 1", [], |row| row.get(0))
+            .optional()
+            .map_err(|_| BackupError::InvalidDatabase)?
+            .ok_or(BackupError::InvalidDatabase)?;
+
+        unlock_vault(&connection, &vault_id, master_password)
+            .map_err(|_| BackupError::Authentication)?;
+    }
+
     Ok(())
 }
 
@@ -332,7 +346,7 @@ pub fn replace_database_file(
     snapshot: &[u8],
 ) -> Result<PathBuf, BackupError> {
     // Never install a database that hasn't passed validation.
-    validate_snapshot(snapshot)?;
+    validate_snapshot(snapshot, None)?;
 
     let parent = database_path.parent().ok_or(BackupError::InvalidDatabase)?;
 

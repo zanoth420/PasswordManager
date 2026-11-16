@@ -2,15 +2,19 @@ use password_manager_lib::backup::{
     decrypt_snapshot, encrypt_snapshot, replace_database_file, rollback_database_file,
 };
 
+use password_manager_lib::vault::create_vault;
+
 use rusqlite::Connection;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 fn create_valid_snapshot() -> Vec<u8> {
-    let connection = Connection::open_in_memory().unwrap();
+    let mut connection = Connection::open_in_memory().unwrap();
 
     password_manager_lib::database::initialize_schema(&connection).unwrap();
+
+    create_vault(&mut connection, b"correct password").unwrap();
 
     connection.serialize(rusqlite::MAIN_DB).unwrap().to_vec()
 }
@@ -39,6 +43,27 @@ fn backup_round_trip() {
     let restored = decrypt_snapshot(&backup, b"correct password").unwrap();
 
     assert_eq!(&restored[..], &snapshot[..]);
+}
+
+#[test]
+fn backup_password_must_match_vault_master_password() {
+    let mut connection = Connection::open_in_memory().unwrap();
+
+    password_manager_lib::database::initialize_schema(&connection).unwrap();
+
+    create_vault(&mut connection, b"original password").unwrap();
+
+    let snapshot = connection.serialize(rusqlite::MAIN_DB).unwrap().to_vec();
+
+    // The backup itself is encrypted successfully, but with a different password.
+    let backup = encrypt_snapshot(&snapshot, b"different password").unwrap();
+
+    let result = decrypt_snapshot(&backup, b"different password");
+
+    assert!(matches!(
+        result,
+        Err(password_manager_lib::backup::BackupError::Authentication)
+    ));
 }
 
 #[test]
