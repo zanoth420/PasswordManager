@@ -7,8 +7,10 @@ use super::CryptoError;
 pub const KEY_SIZE: usize = 32;
 pub const SALT_SIZE: usize = 16;
 
-pub const ARGON2_MEMORY_COST: u32 = 64 * 1024;
-pub const ARGON2_ITERATIONS: u32 = 3;
+// Argon2id parameters chosen by the P5 benchmark (2026-11-16):
+// 256 MiB, t=4, p=1 took ~0.5 s per derivation on an i7-12700H (release build).
+pub const ARGON2_MEMORY_COST: u32 = 256 * 1024;
+pub const ARGON2_ITERATIONS: u32 = 4;
 pub const ARGON2_PARALLELISM: u32 = 1;
 
 // Generate a cryptographically secure random vault encryption key.
