@@ -63,8 +63,8 @@ export default function PasswordGenerator({
   }
 
   return (
-    <section className="password-generator">
-      <div className="generator-heading">
+    <section className="panel generator-panel">
+      <div className="panel-header">
         <div>
           <h2>Password generator</h2>
           <p>Generate a strong password for a new account.</p>
@@ -72,7 +72,7 @@ export default function PasswordGenerator({
 
         <button
           type="button"
-          className="generator-button"
+          className="btn btn-primary"
           onClick={handleGenerate}
           disabled={generating || !hasCharacterType}
         >
@@ -83,7 +83,7 @@ export default function PasswordGenerator({
       <div className="generator-options">
         <div className="generator-length">
           <div className="generator-option-heading">
-            <label htmlFor="generator-length">Password length</label>
+            <label htmlFor="generator-length" className="field-label">Password length</label>
             <span>{length} characters</span>
           </div>
 
@@ -101,10 +101,10 @@ export default function PasswordGenerator({
         </div>
 
         <div className="generator-character-options">
-          <span className="generator-label">Character types</span>
+          <span className="field-label">Character types</span>
 
           <div className="generator-checkboxes">
-            <label>
+            <label className="generator-checkbox">
               <input
                 type="checkbox"
                 checked={includeLowercase}
@@ -116,7 +116,7 @@ export default function PasswordGenerator({
               Lowercase (a–z)
             </label>
 
-            <label>
+            <label className="generator-checkbox">
               <input
                 type="checkbox"
                 checked={includeUppercase}
@@ -128,7 +128,7 @@ export default function PasswordGenerator({
               Uppercase (A–Z)
             </label>
 
-            <label>
+            <label className="generator-checkbox">
               <input
                 type="checkbox"
                 checked={includeNumbers}
@@ -140,7 +140,7 @@ export default function PasswordGenerator({
               Numbers (0–9)
             </label>
 
-            <label>
+            <label className="generator-checkbox">
               <input
                 type="checkbox"
                 checked={includeSymbols}
@@ -154,7 +154,7 @@ export default function PasswordGenerator({
           </div>
         </div>
 
-        <label className="generator-ambiguous-option">
+        <label className="generator-checkbox">
           <input
             type="checkbox"
             checked={excludeAmbiguous}
@@ -167,10 +167,11 @@ export default function PasswordGenerator({
         </label>
       </div>
 
-      {error && <p className="generator-error">{error}</p>}
+      {error && <p className="message message-error">{error}</p>}
 
       <div className="generator-result">
         <input
+          className="field"
           type="text"
           value={generatedPassword}
           placeholder="Your generated password will appear here"
@@ -180,10 +181,10 @@ export default function PasswordGenerator({
           aria-label="Generated password"
         />
 
-        <div className="generator-actions">
+        <div className="form-actions">
           <button
             type="button"
-            className="generator-secondary-button"
+            className="btn btn-secondary"
             disabled={!generatedPassword}
             onClick={() => onCopyPassword(generatedPassword)}
           >
@@ -192,7 +193,7 @@ export default function PasswordGenerator({
 
           <button
             type="button"
-            className="generator-use-button"
+            className="btn btn-secondary"
             disabled={!generatedPassword}
             onClick={() => onUsePassword(generatedPassword)}
           >

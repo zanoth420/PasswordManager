@@ -1,4 +1,3 @@
-
 import type { FormEvent } from "react";
 import type { Credential } from "../types/credential";
 
@@ -49,103 +48,140 @@ function CredentialDetailsScreen({
     <main className="app-shell">
       <header className="topbar">
         <div className="brand">
-          <div className="brand-mark">P</div>
-          <span>Password Manager</span>
+          <span className="brand-icon">◆</span>
+          <span>Vault</span>
         </div>
 
-        <button className="secondary-button" onClick={onLock}>
+        <button className="btn btn-secondary" type="button" onClick={onLock}>
           Lock vault
         </button>
       </header>
 
-      <section className="vault-content">
-        <button className="back-button" onClick={onBack}>
+      <section className="page">
+        <button
+          className="btn btn-ghost back-button"
+          type="button"
+          onClick={onBack}
+        >
           ← Back to passwords
         </button>
 
         <div className="details-heading">
-          <h1>{credential.title}</h1>
-          <p>Credential details</p>
+          <div className="credential-icon">
+            {credential.title.charAt(0).toUpperCase()}
+          </div>
+
+          <div>
+            <h1>{credential.title}</h1>
+            <p>Credential details</p>
+          </div>
         </div>
 
-        {error && <p className="error-message">{error}</p>}
+        {error && <p className="message message-error">{error}</p>}
 
         {isEditing ? (
-          <form className="credential-form" onSubmit={onSaveEdit}>
-            <h2>Edit credential</h2>
+          <form className="panel form" onSubmit={onSaveEdit}>
+            <div className="panel-header">
+              <h2>Edit credential</h2>
+            </div>
 
-            <label htmlFor="edit-title">Title *</label>
-            <input
-              id="edit-title"
-              value={editedCredential.title}
-              onChange={(e) =>
-                onEditedCredentialChange({
-                  ...editedCredential,
-                  title: e.target.value,
-                })
-              }
-              disabled={saving}
-              autoFocus
-            />
+            <div className="form-field">
+              <label htmlFor="edit-title" className="field-label">
+                Title *
+              </label>
+              <input
+                id="edit-title"
+                className="field"
+                value={editedCredential.title}
+                onChange={(e) =>
+                  onEditedCredentialChange({
+                    ...editedCredential,
+                    title: e.target.value,
+                  })
+                }
+                disabled={saving}
+                autoFocus
+              />
+            </div>
 
-            <label htmlFor="edit-website">Website</label>
-            <input
-              id="edit-website"
-              value={editedCredential.website ?? ""}
-              onChange={(e) =>
-                onEditedCredentialChange({
-                  ...editedCredential,
-                  website: e.target.value,
-                })
-              }
-              disabled={saving}
-            />
+            <div className="form-field">
+              <label htmlFor="edit-website" className="field-label">
+                Website
+              </label>
+              <input
+                id="edit-website"
+                className="field"
+                value={editedCredential.website ?? ""}
+                onChange={(e) =>
+                  onEditedCredentialChange({
+                    ...editedCredential,
+                    website: e.target.value,
+                  })
+                }
+                disabled={saving}
+              />
+            </div>
 
-            <label htmlFor="edit-username">Username / Email</label>
-            <input
-              id="edit-username"
-              value={editedCredential.username ?? ""}
-              onChange={(e) =>
-                onEditedCredentialChange({
-                  ...editedCredential,
-                  username: e.target.value,
-                })
-              }
-              disabled={saving}
-            />
+            <div className="form-field">
+              <label htmlFor="edit-username" className="field-label">
+                Username / Email
+              </label>
+              <input
+                id="edit-username"
+                className="field"
+                value={editedCredential.username ?? ""}
+                onChange={(e) =>
+                  onEditedCredentialChange({
+                    ...editedCredential,
+                    username: e.target.value,
+                  })
+                }
+                disabled={saving}
+              />
+            </div>
 
-            <label htmlFor="edit-password">Password *</label>
-            <input
-              id="edit-password"
-              type="password"
-              value={editedCredential.password}
-              onChange={(e) =>
-                onEditedCredentialChange({
-                  ...editedCredential,
-                  password: e.target.value,
-                })
-              }
-              disabled={saving}
-            />
+            <div className="form-field">
+              <label htmlFor="edit-password" className="field-label">
+                Password *
+              </label>
+              <input
+                id="edit-password"
+                className="field"
+                type="password"
+                value={editedCredential.password}
+                onChange={(e) =>
+                  onEditedCredentialChange({
+                    ...editedCredential,
+                    password: e.target.value,
+                  })
+                }
+                disabled={saving}
+              />
+            </div>
 
-            <label htmlFor="edit-notes">Notes</label>
-            <textarea
-              id="edit-notes"
-              value={editedCredential.notes ?? ""}
-              onChange={(e) =>
-                onEditedCredentialChange({
-                  ...editedCredential,
-                  notes: e.target.value,
-                })
-              }
-              disabled={saving}
-              rows={3}
-            />
+            <div className="form-field">
+              <label htmlFor="edit-notes" className="field-label">
+                Notes
+              </label>
+              <textarea
+                id="edit-notes"
+                className="field"
+                value={editedCredential.notes ?? ""}
+                onChange={(e) =>
+                  onEditedCredentialChange({
+                    ...editedCredential,
+                    notes: e.target.value,
+                  })
+                }
+                disabled={saving}
+                rows={3}
+              />
+            </div>
 
             <div className="form-actions">
               <button
                 type="button"
-                className="cancel-button"
+                className="btn btn-secondary"
                 onClick={onCancelEdit}
                 disabled={saving}
               >
@@ -154,7 +190,7 @@ function CredentialDetailsScreen({
 
               <button
                 type="submit"
-                className="primary-button"
+                className="btn btn-primary"
                 disabled={saving}
               >
                 {saving ? "Saving..." : "Save changes"}
@@ -163,28 +199,28 @@ function CredentialDetailsScreen({
           </form>
         ) : (
           <>
-            <div className="details-panel">
+            <div className="panel detail-list">
               <div className="detail-row">
-                <span>Website</span>
-                <p>{credential.website || "—"}</p>
+                <span className="detail-label">Website</span>
+                <p className="detail-value">{credential.website || "—"}</p>
               </div>
 
               <div className="detail-row">
-                <span>Username / Email</span>
-                <p>{credential.username || "—"}</p>
+                <span className="detail-label">Username / Email</span>
+                <p className="detail-value">{credential.username || "—"}</p>
               </div>
 
               <div className="detail-row">
-                <span>Password</span>
+                <span className="detail-label">Password</span>
                 <div className="password-display">
-                  <p>
+                  <p className="detail-value">
                     {showPassword ? credential.password : "••••••••••••"}
                   </p>
 
-                  <div>
+                  <div className="password-actions">
                     <button
                       type="button"
-                      className="reveal-button"
+                      className="btn btn-secondary btn-sm"
                       onClick={onTogglePassword}
                     >
                       {showPassword ? "Hide" : "Reveal"}
@@ -192,7 +228,7 @@ function CredentialDetailsScreen({
 
                     <button
                       type="button"
-                      className="reveal-button"
+                      className="btn btn-secondary btn-sm"
                       onClick={onCopyPassword}
                     >
                       Copy
@@ -202,32 +238,34 @@ function CredentialDetailsScreen({
               </div>
 
               <div className="detail-row">
-                <span>Notes</span>
-                <p className="notes-content">{credential.notes || "—"}</p>
+                <span className="detail-label">Notes</span>
+                <p className="detail-value notes-content">
+                  {credential.notes || "—"}
+                </p>
               </div>
             </div>
 
-            <div className="form-actions">
+            <div className="form-actions details-actions">
               <button
                 type="button"
-                className="primary-button"
-                onClick={onEdit}
-              >
-                Edit credential
-              </button>
-
-              <button
-                type="button"
-                className="cancel-button"
+                className="btn btn-danger"
                 onClick={onDelete}
                 disabled={deleting}
               >
                 Delete credential
               </button>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={onEdit}
+              >
+                Edit credential
+              </button>
             </div>
 
             {showDeleteConfirmation && (
-              <div className="details-panel">
+              <div className="panel panel-danger confirm-panel">
                 <p>
                   Are you sure you want to permanently delete this credential?
                 </p>
@@ -235,7 +273,7 @@ function CredentialDetailsScreen({
                 <div className="form-actions">
                   <button
                     type="button"
-                    className="cancel-button"
+                    className="btn btn-secondary"
                     onClick={onCancelDelete}
                     disabled={deleting}
                   >
@@ -244,7 +282,7 @@ function CredentialDetailsScreen({
 
                   <button
                     type="button"
-                    className="cancel-button"
+                    className="btn btn-danger"
                     onClick={onConfirmDelete}
                     disabled={deleting}
                   >

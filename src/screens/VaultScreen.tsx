@@ -1,4 +1,4 @@
-
+import { useState } from "react";
 import type { FormEvent } from "react";
 import type { Credential, CredentialSummary } from "../types/credential";
 import PasswordGenerator from "../components/PasswordGenerator";
@@ -110,6 +110,8 @@ export default function VaultScreen({
   onCopyGeneratedPassword,
   onUseGeneratedPassword,
 }: VaultScreenProps) {
+  const [showGenerator, setShowGenerator] = useState(false);
+
   const filteredCredentials = credentials.filter((item) => {
     const query = search.toLowerCase();
 
@@ -128,13 +130,12 @@ export default function VaultScreen({
           <span>Vault</span>
         </div>
 
-        {/* Lock vault button */}
-        <button className="lock-button" onClick={onLock}>
+        <button className="btn btn-secondary" type="button" onClick={onLock}>
           Lock vault
         </button>
       </header>
 
-      <section className="vault-content">
+      <section className="page">
         <div className="page-heading">
           <div>
             <h1>My passwords</h1>
@@ -146,90 +147,121 @@ export default function VaultScreen({
               {credentials.length} saved
             </span>
 
-            {/* Add new credential button */}
-            <button className="add-button" type="button" onClick={onAddClick}>
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={onAddClick}
+            >
               + Add new
-            </button>
-
-            {/* Create backup button */}
-            <button
-              className="backup-button"
-              type="button"
-              onClick={onBackupClick}
-            >
-              Create Backup
-            </button>
-
-            {/* Restore backup button */}
-            <button
-              className="backup-button"
-              type="button"
-              onClick={onRestoreClick}
-            >
-              Restore Backup
-            </button>
-
-            {/* Change master password button */}
-            <button
-              className="backup-button"
-              type="button"
-              onClick={onPasswordChangeClick}
-            >
-              Change Master Password
             </button>
           </div>
         </div>
+
+        <div className="toolbar">
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            aria-pressed={showGenerator}
+            onClick={() => setShowGenerator((current) => !current)}
+          >
+            Password generator
+          </button>
+
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            aria-pressed={showBackupForm}
+            onClick={onBackupClick}
+          >
+            Create backup
+          </button>
+
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            aria-pressed={showRestoreForm}
+            onClick={onRestoreClick}
+          >
+            Restore backup
+          </button>
+
+          <button
+            className="btn btn-secondary btn-sm"
+            type="button"
+            aria-pressed={showPasswordChangeForm}
+            onClick={onPasswordChangeClick}
+          >
+            Change master password
+          </button>
+        </div>
+
+        {error && <p className="message message-error">{error}</p>}
+
+        {passwordChangeMessage && (
+          <p className="message message-success">{passwordChangeMessage}</p>
+        )}
+
+        {backupMessage && (
+          <p className="message message-success">{backupMessage}</p>
+        )}
+
+        {showGenerator && (
           <PasswordGenerator
             onCopyPassword={onCopyGeneratedPassword}
-            onUsePassword={onUseGeneratedPassword}
+            onUsePassword={(password) => {
+              setShowGenerator(false);
+              onUseGeneratedPassword(password);
+            }}
           />
-        
+        )}
 
         {/* Create backup form */}
         {showBackupForm && (
-          <form className="credential-form" onSubmit={onCreateBackup}>
-            <h2>Create encrypted backup</h2>
+          <form className="panel form" onSubmit={onCreateBackup}>
+            <div className="panel-header">
+              <div>
+                <h2>Create encrypted backup</h2>
+                <p>
+                  Confirm your master password, then choose where to save
+                  the backup file. The backup stays protected by this
+                  password.
+                </p>
+              </div>
+            </div>
 
-            <p className="backup-description">
-              Enter the master password that was active when this backup
-              was created. Changing your current vault password does not
-              change the password protecting older backups.
-            </p>
+            <div className="form-field">
+              <label htmlFor="backup-password" className="field-label">
+                Master password
+              </label>
 
-            <p className="backup-description">
-              Your current vault will be replaced by the selected backup.
-            </p>
-
-            <label htmlFor="backup-password">Master password</label>
-
-            <input
-              id="backup-password"
-              type="password"
-              placeholder="Enter your master password"
-              value={backupPassword}
-              onChange={(e) => onBackupPasswordChange(e.target.value)}
-              disabled={creatingBackup}
-              autoFocus
-            />
+              <input
+                id="backup-password"
+                className="field"
+                type="password"
+                placeholder="Enter your master password"
+                value={backupPassword}
+                onChange={(e) => onBackupPasswordChange(e.target.value)}
+                disabled={creatingBackup}
+                autoFocus
+              />
+            </div>
 
             <div className="form-actions">
-              {/* Cancel backup button */}
               <button
                 type="button"
-                className="cancel-button"
+                className="btn btn-secondary"
                 disabled={creatingBackup}
                 onClick={onCancelBackup}
               >
                 Cancel
               </button>
 
-              {/* Save backup button */}
               <button
                 type="submit"
-                className="primary-button"
+                className="btn btn-primary"
                 disabled={creatingBackup}
               >
-                {creatingBackup ? "Creating backup..." : "Save Backup"}
+                {creatingBackup ? "Creating backup..." : "Save backup"}
               </button>
             </div>
           </form>
@@ -237,44 +269,51 @@ export default function VaultScreen({
 
         {/* Restore backup form */}
         {showRestoreForm && (
-          <form className="credential-form" onSubmit={onRestoreBackup}>
-            <h2>Restore encrypted backup</h2>
+          <form className="panel form" onSubmit={onRestoreBackup}>
+            <div className="panel-header">
+              <div>
+                <h2>Restore encrypted backup</h2>
+                <p>
+                  Enter the master password that was active when the backup
+                  was created. Your current vault will be replaced by the
+                  selected backup.
+                </p>
+              </div>
+            </div>
 
-            <p className="backup-description">
-              Enter the master password used when the backup was created.
-              Your current vault will be replaced by the selected backup.
-            </p>
+            <div className="form-field">
+              <label htmlFor="restore-password" className="field-label">
+                Backup master password
+              </label>
 
-            <label htmlFor="restore-password">Master password</label>
-
-            <input
-              id="restore-password"
-              type="password"
-              placeholder="Enter your master password"
-              value={restorePassword}
-              onChange={(e) => onRestorePasswordChange(e.target.value)}
-              disabled={restoringBackup}
-              autoFocus
-            />
+              <input
+                id="restore-password"
+                className="field"
+                type="password"
+                placeholder="Enter the backup's master password"
+                value={restorePassword}
+                onChange={(e) => onRestorePasswordChange(e.target.value)}
+                disabled={restoringBackup}
+                autoFocus
+              />
+            </div>
 
             <div className="form-actions">
-              {/* Cancel restore button */}
               <button
                 type="button"
-                className="cancel-button"
+                className="btn btn-secondary"
                 disabled={restoringBackup}
                 onClick={onCancelRestore}
               >
                 Cancel
               </button>
 
-              {/* Choose backup button */}
               <button
                 type="submit"
-                className="primary-button"
+                className="btn btn-primary"
                 disabled={restoringBackup}
               >
-                {restoringBackup ? "Restoring..." : "Choose Backup"}
+                {restoringBackup ? "Restoring..." : "Choose backup"}
               </button>
             </div>
           </form>
@@ -282,196 +321,218 @@ export default function VaultScreen({
 
         {/* Change master password form */}
         {showPasswordChangeForm && (
-          <form
-            className="credential-form"
-            onSubmit={onChangeMasterPassword}
-          >
-            <h2>Change master password</h2>
+          <form className="panel form" onSubmit={onChangeMasterPassword}>
+            <div className="panel-header">
+              <div>
+                <h2>Change master password</h2>
+                <p>
+                  Enter your current password and choose a new master
+                  password.
+                </p>
+              </div>
+            </div>
 
-            <p className="backup-description">
-              Enter your current password and choose a new master password.
-            </p>
+            <div className="form-field">
+              <label htmlFor="current-master-password" className="field-label">
+                Current master password
+              </label>
 
-            <label htmlFor="current-master-password">
-              Current master password
-            </label>
+              <input
+                id="current-master-password"
+                className="field"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Enter current master password"
+                value={currentMasterPassword}
+                onChange={(e) => onCurrentMasterPasswordChange(e.target.value)}
+                disabled={changingMasterPassword}
+                autoFocus
+              />
+            </div>
 
-            <input
-              id="current-master-password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Enter current master password"
-              value={currentMasterPassword}
-              onChange={(e) =>
-                onCurrentMasterPasswordChange(e.target.value)
-              }
-              disabled={changingMasterPassword}
-              autoFocus
-            />
+            <div className="form-field">
+              <label htmlFor="new-master-password" className="field-label">
+                New master password
+              </label>
 
-            <label htmlFor="new-master-password">
-              New master password
-            </label>
+              <input
+                id="new-master-password"
+                className="field"
+                type="password"
+                autoComplete="new-password"
+                placeholder="Enter new master password"
+                value={newMasterPassword}
+                onChange={(e) => onNewMasterPasswordChange(e.target.value)}
+                disabled={changingMasterPassword}
+              />
+            </div>
 
-            <input
-              id="new-master-password"
-              type="password"
-              autoComplete="new-password"
-              placeholder="Enter new master password"
-              value={newMasterPassword}
-              onChange={(e) =>
-                onNewMasterPasswordChange(e.target.value)
-              }
-              disabled={changingMasterPassword}
-            />
+            <div className="form-field">
+              <label
+                htmlFor="confirm-new-master-password"
+                className="field-label"
+              >
+                Confirm new master password
+              </label>
 
-            <label htmlFor="confirm-new-master-password">
-              Confirm new master password
-            </label>
-
-            <input
-              id="confirm-new-master-password"
-              type="password"
-              autoComplete="new-password"
-              placeholder="Confirm new master password"
-              value={confirmNewMasterPassword}
-              onChange={(e) =>
-                onConfirmNewMasterPasswordChange(e.target.value)
-              }
-              disabled={changingMasterPassword}
-            />
+              <input
+                id="confirm-new-master-password"
+                className="field"
+                type="password"
+                autoComplete="new-password"
+                placeholder="Confirm new master password"
+                value={confirmNewMasterPassword}
+                onChange={(e) =>
+                  onConfirmNewMasterPasswordChange(e.target.value)
+                }
+                disabled={changingMasterPassword}
+              />
+            </div>
 
             <div className="form-actions">
-              {/* Cancel password change button */}
               <button
                 type="button"
-                className="cancel-button"
+                className="btn btn-secondary"
                 disabled={changingMasterPassword}
                 onClick={onCancelPasswordChange}
               >
                 Cancel
               </button>
 
-              {/* Confirm password change button */}
               <button
                 type="submit"
-                className="primary-button"
+                className="btn btn-primary"
                 disabled={changingMasterPassword}
               >
                 {changingMasterPassword
                   ? "Changing password..."
-                  : "Change Password"}
+                  : "Change password"}
               </button>
             </div>
           </form>
         )}
 
-        {/* Password change success message */}
-        {passwordChangeMessage && (
-          <p className="success-message">{passwordChangeMessage}</p>
-        )}
-
-        {/* Backup success message */}
-        {backupMessage && (
-          <p className="success-message">{backupMessage}</p>
-        )}
-
         {/* Add new credential form */}
         {showAddForm && (
-          <form className="credential-form" onSubmit={onCreateCredential}>
-            <h2>New credential</h2>
+          <form className="panel form" onSubmit={onCreateCredential}>
+            <div className="panel-header">
+              <h2>New credential</h2>
+            </div>
 
-            <label htmlFor="credential-title">Title *</label>
-            <input
-              id="credential-title"
-              type="text"
-              placeholder="e.g. Google"
-              value={newCredential.title}
-              onChange={(e) =>
-                onCredentialChange({
-                  ...newCredential,
-                  title: e.target.value,
-                })
-              }
-              disabled={savingCredential}
-              autoFocus
-            />
+            <div className="form-field">
+              <label htmlFor="credential-title" className="field-label">
+                Title *
+              </label>
+              <input
+                id="credential-title"
+                className="field"
+                type="text"
+                placeholder="e.g. Google"
+                value={newCredential.title}
+                onChange={(e) =>
+                  onCredentialChange({
+                    ...newCredential,
+                    title: e.target.value,
+                  })
+                }
+                disabled={savingCredential}
+                autoFocus
+              />
+            </div>
 
-            <label htmlFor="credential-website">Website</label>
-            <input
-              id="credential-website"
-              type="text"
-              placeholder="https://example.com"
-              value={newCredential.website ?? ""}
-              onChange={(e) =>
-                onCredentialChange({
-                  ...newCredential,
-                  website: e.target.value,
-                })
-              }
-              disabled={savingCredential}
-            />
+            <div className="form-field">
+              <label htmlFor="credential-website" className="field-label">
+                Website
+              </label>
+              <input
+                id="credential-website"
+                className="field"
+                type="text"
+                placeholder="https://example.com"
+                value={newCredential.website ?? ""}
+                onChange={(e) =>
+                  onCredentialChange({
+                    ...newCredential,
+                    website: e.target.value,
+                  })
+                }
+                disabled={savingCredential}
+              />
+            </div>
 
-            <label htmlFor="credential-username">Username / Email</label>
-            <input
-              id="credential-username"
-              type="text"
-              placeholder="Enter username or email"
-              value={newCredential.username ?? ""}
-              onChange={(e) =>
-                onCredentialChange({
-                  ...newCredential,
-                  username: e.target.value,
-                })
-              }
-              disabled={savingCredential}
-            />
+            <div className="form-field">
+              <label htmlFor="credential-username" className="field-label">
+                Username / Email
+              </label>
+              <input
+                id="credential-username"
+                className="field"
+                type="text"
+                placeholder="Enter username or email"
+                value={newCredential.username ?? ""}
+                onChange={(e) =>
+                  onCredentialChange({
+                    ...newCredential,
+                    username: e.target.value,
+                  })
+                }
+                disabled={savingCredential}
+              />
+            </div>
 
-            <label htmlFor="credential-password">Password *</label>
-            <input
-              id="credential-password"
-              type="password"
-              placeholder="Enter password"
-              value={newCredential.password}
-              onChange={(e) =>
-                onCredentialChange({
-                  ...newCredential,
-                  password: e.target.value,
-                })
-              }
-              disabled={savingCredential}
-            />
+            <div className="form-field">
+              <label htmlFor="credential-password" className="field-label">
+                Password *
+              </label>
+              <input
+                id="credential-password"
+                className="field"
+                type="password"
+                placeholder="Enter password"
+                value={newCredential.password}
+                onChange={(e) =>
+                  onCredentialChange({
+                    ...newCredential,
+                    password: e.target.value,
+                  })
+                }
+                disabled={savingCredential}
+              />
+            </div>
 
-            <label htmlFor="credential-notes">Notes</label>
-            <textarea
-              id="credential-notes"
-              placeholder="Additional information..."
-              value={newCredential.notes ?? ""}
-              onChange={(e) =>
-                onCredentialChange({
-                  ...newCredential,
-                  notes: e.target.value,
-                })
-              }
-              disabled={savingCredential}
-              rows={3}
-            />
+            <div className="form-field">
+              <label htmlFor="credential-notes" className="field-label">
+                Notes
+              </label>
+              <textarea
+                id="credential-notes"
+                className="field"
+                placeholder="Additional information..."
+                value={newCredential.notes ?? ""}
+                onChange={(e) =>
+                  onCredentialChange({
+                    ...newCredential,
+                    notes: e.target.value,
+                  })
+                }
+                disabled={savingCredential}
+                rows={3}
+              />
+            </div>
 
             <div className="form-actions">
-              {/* Cancel add credential button */}
               <button
                 type="button"
-                className="cancel-button"
+                className="btn btn-secondary"
                 disabled={savingCredential}
                 onClick={onCancelAdd}
               >
                 Cancel
               </button>
 
-              {/* Save credential button */}
               <button
                 type="submit"
-                className="primary-button"
+                className="btn btn-primary"
                 disabled={savingCredential}
               >
                 {savingCredential ? "Saving..." : "Save credential"}
@@ -480,19 +541,14 @@ export default function VaultScreen({
           </form>
         )}
 
-        {/* Search credentials */}
         <input
-          className="search-input"
+          className="field"
           type="search"
           placeholder="Search credentials..."
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
         />
 
-        {/* Error message */}
-        {error && <p className="error-message">{error}</p>}
-
-        {/* Credential list / empty state */}
         {filteredCredentials.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">◆</div>
@@ -515,7 +571,9 @@ export default function VaultScreen({
                 onClick={() => onOpenCredential(item.id)}
                 disabled={openingCredentialId !== null}
               >
-                <div className="credential-icon">◆</div>
+                <div className="credential-icon">
+                  {item.title.charAt(0).toUpperCase()}
+                </div>
 
                 <div className="credential-info">
                   <h2>{item.title}</h2>

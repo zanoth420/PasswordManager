@@ -39,30 +39,34 @@ export default function AuthScreen({
           </p>
         </div>
 
-        <form onSubmit={onSubmit} className="auth-form">
-          <label htmlFor="master-password">
-            Master password
-          </label>
+        <form onSubmit={onSubmit} className="form auth-form">
+          <div className="form-field">
+            <label htmlFor="master-password" className="field-label">
+              Master password
+            </label>
 
-          <input
-            id="master-password"
-            type="password"
-            value={password}
-            onChange={(e) => onPasswordChange(e.target.value)}
-            placeholder="Enter your master password"
-            autoComplete={isCreating ? "new-password" : "current-password"}
-            autoFocus
-            disabled={busy}
-          />
+            <input
+              id="master-password"
+              className="field"
+              type="password"
+              value={password}
+              onChange={(e) => onPasswordChange(e.target.value)}
+              placeholder="Enter your master password"
+              autoComplete={isCreating ? "new-password" : "current-password"}
+              autoFocus
+              disabled={busy}
+            />
+          </div>
 
           {isCreating && (
-            <>
-              <label htmlFor="confirm-password">
+            <div className="form-field">
+              <label htmlFor="confirm-password" className="field-label">
                 Confirm master password
               </label>
 
               <input
                 id="confirm-password"
+                className="field"
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => onConfirmPasswordChange(e.target.value)}
@@ -70,12 +74,12 @@ export default function AuthScreen({
                 autoComplete="new-password"
                 disabled={busy}
               />
-            </>
+            </div>
           )}
 
-          {error && <p className="error-message">{error}</p>}
+          {error && <p className="message message-error">{error}</p>}
 
-          <button className="primary-button" disabled={busy}>
+          <button className="btn btn-primary btn-block" disabled={busy}>
             {busy
               ? "Please wait..."
               : isCreating
@@ -85,7 +89,7 @@ export default function AuthScreen({
         </form>
 
         {backupMessage && (
-          <p className="success-message">{backupMessage}</p>
+          <p className="message message-success">{backupMessage}</p>
         )}
 
         <p className="security-note">
