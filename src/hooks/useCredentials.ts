@@ -2,19 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction, FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { errorMessage } from "../utils/errors";
 
-import type {
-  Credential,
-  CredentialSummary,
-} from "../types/credential";
-
-const emptyCredential: Credential = {
-  title: "",
-  website: "",
-  username: "",
-  password: "",
-  notes: "",
-};
+import { emptyCredential } from "../types/credential";
+import type { Credential, CredentialSummary } from "../types/credential";
 
 export function useCredentials(
   isVaultOpen: boolean,
@@ -105,11 +96,7 @@ export function useCredentials(
     } catch (err) {
       if (!isCurrentRequest(generation)) return;
 
-      setError(
-        typeof err === "string"
-          ? err
-          : "Unable to open this credential.",
-      );
+      setError(errorMessage(err, "Unable to open this credential."));
     } finally {
       if (isCurrentRequest(generation)) {
         setOpeningCredentialId(null);
@@ -192,11 +179,7 @@ export function useCredentials(
     } catch (err) {
       if (!isCurrentRequest(generation)) return;
 
-      setError(
-        typeof err === "string"
-          ? err
-          : "Unable to update the credential.",
-      );
+      setError(errorMessage(err, "Unable to update the credential."));
     } finally {
       if (isCurrentRequest(generation)) {
         setSavingCredential(false);
@@ -242,11 +225,7 @@ export function useCredentials(
     } catch (err) {
       if (!isCurrentRequest(generation)) return;
 
-      setError(
-        typeof err === "string"
-          ? err
-          : "Unable to delete the credential.",
-      );
+      setError(errorMessage(err, "Unable to delete the credential."));
     } finally {
       if (isCurrentRequest(generation)) {
         setDeletingCredential(false);
@@ -298,11 +277,7 @@ export function useCredentials(
     } catch (err) {
       if (!isCurrentRequest(generation)) return;
 
-      setError(
-        typeof err === "string"
-          ? err
-          : "Unable to save the credential.",
-      );
+      setError(errorMessage(err, "Unable to save the credential."));
     } finally {
       if (isCurrentRequest(generation)) {
         setSavingCredential(false);

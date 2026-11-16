@@ -13,3 +13,11 @@ export type Credential = {
   password: string;
   notes: string | null;
 };
+
+export const emptyCredential: Credential = {
+  title: "",
+  website: "",
+  username: "",
+  password: "",
+  notes: "",
+};

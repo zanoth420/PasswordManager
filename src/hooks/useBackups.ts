@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Dispatch, SetStateAction, FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { errorMessage } from "../utils/errors";
 
 export function useBackups(
   setError: Dispatch<SetStateAction<string>>,
@@ -44,11 +45,7 @@ export function useBackups(
 
       setShowBackupForm(false);
     } catch (err) {
-      setError(
-        typeof err === "string"
-          ? err
-          : "Unable to create backup.",
-      );
+      setError(errorMessage(err, "Unable to create backup."));
     } finally {
       setBackupPassword("");
       setCreatingBackup(false);
@@ -101,11 +98,7 @@ export function useBackups(
         onRestoreComplete(null);
       }
 
-      setError(
-        typeof err === "string"
-          ? err
-          : "Unable to restore the backup.",
-      );
+      setError(errorMessage(err, "Unable to restore the backup."));
     } finally {
       setRestorePassword("");
       setRestoringBackup(false);

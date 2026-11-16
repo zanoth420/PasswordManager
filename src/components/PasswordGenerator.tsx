@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import Message from "./Message";
+import { errorMessage } from "../utils/errors";
 
 import "./PasswordGenerator.css";
 
@@ -97,9 +98,7 @@ export default function PasswordGenerator({
       setGeneratedPassword(result);
     } catch (err) {
       setError(
-        typeof err === "string"
-          ? err
-          : "Unable to generate a password. Please try again.",
+        errorMessage(err, "Unable to generate a password. Please try again."),
       );
     } finally {
       setGenerating(false);
