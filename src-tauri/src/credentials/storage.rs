@@ -7,7 +7,8 @@ use crate::crypto::NONCE_SIZE;
 use crate::state::VaultSession;
 
 use super::{
-    Credential, CredentialCryptoError, CredentialSummary, decrypt_credential, encrypt_credential,
+    Credential, CredentialCryptoError, CredentialList, CredentialSummary, decrypt_credential,
+    encrypt_credential,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -110,11 +111,13 @@ pub fn get_credential(
 /// Lists credentials without returning passwords or notes.
 ///
 /// Records are decrypted inside Rust, but only their summaries
-/// are returned to the frontend.
+/// are returned to the frontend. A record that fails authentication or
+/// decoding is skipped and counted, so one damaged row cannot hide the
+/// rest of the vault. Database errors still fail the whole call.
 pub fn list_credentials(
     connection: &Connection,
     session: &VaultSession,
-) -> Result<Vec<CredentialSummary>, CredentialStorageError> {
+) -> Result<CredentialList, CredentialStorageError> {
     let mut statement = connection.prepare(
         "
         SELECT id, encrypted_data, nonce
@@ -138,19 +141,24 @@ pub fn list_credentials(
     drop(statement);
 
     let mut summaries = Vec::with_capacity(encrypted_records.len());
+    let mut unreadable_count = 0;
 
     for (id, encrypted_data, nonce_bytes) in encrypted_records {
-        let nonce: [u8; NONCE_SIZE] = nonce_bytes
-            .try_into()
-            .map_err(|_| CredentialStorageError::InvalidRecord)?;
+        let Ok(nonce) = <[u8; NONCE_SIZE]>::try_from(nonce_bytes) else {
+            unreadable_count += 1;
+            continue;
+        };
 
-        let credential = decrypt_credential(
+        let Ok(credential) = decrypt_credential(
             &encrypted_data,
             &nonce,
             session.vault_key(),
             session.vault_id(),
             &id,
-        )?;
+        ) else {
+            unreadable_count += 1;
+            continue;
+        };
 
         summaries.push(CredentialSummary {
             id,
@@ -160,7 +168,10 @@ pub fn list_credentials(
         });
     }
 
-    Ok(summaries)
+    Ok(CredentialList {
+        credentials: summaries,
+        unreadable_count,
+    })
 }
 
 /// Re-encrypts and updates an existing credential.

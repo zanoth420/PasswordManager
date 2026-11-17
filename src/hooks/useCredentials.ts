@@ -5,7 +5,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "../utils/errors";
 
 import { emptyCredential } from "../types/credential";
-import type { Credential, CredentialSummary } from "../types/credential";
+import type {
+  Credential,
+  CredentialList,
+  CredentialSummary,
+} from "../types/credential";
 
 export function useCredentials(
   isVaultOpen: boolean,
@@ -15,6 +19,7 @@ export function useCredentials(
   const requestGeneration = useRef(0);
 
   const [credentials, setCredentials] = useState<CredentialSummary[]>([]);
+  const [unreadableCount, setUnreadableCount] = useState(0);
   const [selectedCredential, setSelectedCredential] =
     useState<Credential | null>(null);
   const [selectedCredentialId, setSelectedCredentialId] =
@@ -42,11 +47,12 @@ export function useCredentials(
   }
 
   async function refreshCredentials(generation: number) {
-    const result = await invoke<CredentialSummary[]>("list_credentials");
+    const result = await invoke<CredentialList>("list_credentials");
 
     if (!isCurrentRequest(generation)) return;
 
-    setCredentials(result);
+    setCredentials(result.credentials);
+    setUnreadableCount(result.unreadableCount);
   }
 
   useEffect(() => {
@@ -57,11 +63,12 @@ export function useCredentials(
 
     async function loadCredentials() {
       try {
-        const result = await invoke<CredentialSummary[]>("list_credentials");
+        const result = await invoke<CredentialList>("list_credentials");
 
         if (cancelled || !isCurrentRequest(generation)) return;
 
-        setCredentials(result);
+        setCredentials(result.credentials);
+        setUnreadableCount(result.unreadableCount);
       } catch {
         if (cancelled || !isCurrentRequest(generation)) return;
 
@@ -290,6 +297,7 @@ export function useCredentials(
     requestGeneration.current += 1;
 
     setCredentials([]);
+    setUnreadableCount(0);
     setSelectedCredential(null);
     setSelectedCredentialId(null);
 
@@ -310,6 +318,7 @@ export function useCredentials(
 
   return {
     credentials,
+    unreadableCount,
     selectedCredential,
     selectedCredentialId,
     isEditingCredential,

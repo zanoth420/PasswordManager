@@ -192,3 +192,47 @@ fn oversized_ciphertext_is_rejected() {
 
     assert!(result.is_err());
 }
+
+#[test]
+fn modified_nonce_is_rejected() {
+    let credential = sample_credential();
+    let vault_key = generate_vault_key();
+
+    let (mut nonce, ciphertext) =
+        encrypt_credential(&credential, &vault_key, "vault-123", "credential-456").unwrap();
+
+    nonce[0] ^= 0x01;
+
+    let result = decrypt_credential(
+        &ciphertext,
+        &nonce,
+        &vault_key,
+        "vault-123",
+        "credential-456",
+    );
+
+    assert!(result.is_err());
+}
+
+// Truncated ciphertext, including empty input and a bare authentication
+// tag, must be rejected cleanly rather than panicking.
+#[test]
+fn truncated_ciphertext_is_rejected() {
+    let credential = sample_credential();
+    let vault_key = generate_vault_key();
+
+    let (nonce, ciphertext) =
+        encrypt_credential(&credential, &vault_key, "vault-123", "credential-456").unwrap();
+
+    for length in [0, 1, 15, 16, ciphertext.len() - 1] {
+        let result = decrypt_credential(
+            &ciphertext[..length],
+            &nonce,
+            &vault_key,
+            "vault-123",
+            "credential-456",
+        );
+
+        assert!(result.is_err(), "truncated length {length} was accepted");
+    }
+}

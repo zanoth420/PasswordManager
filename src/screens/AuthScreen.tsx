@@ -2,6 +2,7 @@ import type { FormEvent } from "react";
 import Brand from "../components/Brand";
 import Message from "../components/Message";
 import TextField from "../components/TextField";
+import { MIN_MASTER_PASSWORD_LENGTH } from "../utils/passwordPolicy";
 
 type AuthScreenProps = {
   isCreating: boolean;
@@ -38,7 +39,7 @@ export default function AuthScreen({
           <h1>{isCreating ? "Create your vault" : "Welcome back"}</h1>
           <p>
             {isCreating
-              ? "Choose a master password to protect your credentials."
+              ? `Choose a master password of at least ${MIN_MASTER_PASSWORD_LENGTH} characters to protect your credentials.`
               : "Enter your master password to unlock your vault."}
           </p>
         </div>

@@ -31,6 +31,9 @@ export default function CredentialForm({
     onChange({ ...credential, [field]: value });
   }
 
+  // Vault fields must never be saved by WebView2 form autofill, which
+  // would store them unencrypted. Autofill is also disabled for the whole
+  // window in tauri.conf.json; this is a second layer.
   return (
     <FormPanel title={title} onSubmit={onSubmit}>
       <TextField
@@ -40,6 +43,7 @@ export default function CredentialForm({
         value={credential.title}
         onChange={(value) => update("title", value)}
         disabled={saving}
+        autoComplete="off"
         autoFocus
       />
 
@@ -50,6 +54,7 @@ export default function CredentialForm({
         value={credential.website ?? ""}
         onChange={(value) => update("website", value)}
         disabled={saving}
+        autoComplete="off"
       />
 
       <TextField
@@ -59,6 +64,7 @@ export default function CredentialForm({
         value={credential.username ?? ""}
         onChange={(value) => update("username", value)}
         disabled={saving}
+        autoComplete="off"
       />
 
       <TextField
@@ -69,6 +75,7 @@ export default function CredentialForm({
         value={credential.password}
         onChange={(value) => update("password", value)}
         disabled={saving}
+        autoComplete="off"
       />
 
       <TextField
@@ -78,6 +85,7 @@ export default function CredentialForm({
         value={credential.notes ?? ""}
         onChange={(value) => update("notes", value)}
         disabled={saving}
+        autoComplete="off"
         multiline
       />
 

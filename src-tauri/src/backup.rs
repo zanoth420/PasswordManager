@@ -1,6 +1,7 @@
 use rusqlite::backup::Backup;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,11 +16,26 @@ use rand::{RngCore, rngs::OsRng};
 use rusqlite::{Connection, OptionalExtension, serialize::OwnedData};
 use zeroize::Zeroizing;
 
-use crate::crypto::{NONCE_SIZE, SALT_SIZE, derive_wrapping_key, generate_salt};
+use crate::crypto::{
+    ARGON2_256_MIB_T4, Argon2Params, CURRENT_ARGON2_PARAMS, NONCE_SIZE, SALT_SIZE,
+    derive_wrapping_key, generate_salt,
+};
 
 const MAGIC: &[u8; 8] = b"PMBACKUP";
-const VERSION: [u8; 2] = 1u16.to_be_bytes();
-const HEADER_SIZE: usize = 8 + 2 + SALT_SIZE + NONCE_SIZE;
+
+// Version 1 header: MAGIC | version | salt | nonce.
+// Argon2 settings were not stored; every v1 backup made since commit
+// c63d5cb used 256 MiB, t=4, p=1. Still readable, no longer written.
+const VERSION_1: u16 = 1;
+const V1_HEADER_SIZE: usize = 8 + 2 + SALT_SIZE + NONCE_SIZE;
+const V1_ARGON2_PARAMS: Argon2Params = ARGON2_256_MIB_T4;
+
+// Version 2 header: MAGIC | version | memory | iterations | parallelism |
+// salt | nonce, with the integers as big-endian u32. The whole header,
+// including the Argon2 settings, is authenticated as AAD.
+const VERSION_2: u16 = 2;
+const V2_HEADER_SIZE: usize = 8 + 2 + 4 + 4 + 4 + SALT_SIZE + NONCE_SIZE;
+
 const AUTH_TAG_SIZE: usize = 16;
 pub const MAX_BACKUP_SIZE: usize = 512 * 1024 * 1024;
 
@@ -50,6 +66,9 @@ pub enum BackupError {
 
     #[error("Backup does not contain a valid database")]
     InvalidDatabase,
+
+    #[error("Backup was created by a newer version of the application")]
+    UnsupportedSchemaVersion,
 
     #[error("Backup authentication failed")]
     Authentication,
@@ -114,21 +133,27 @@ pub fn encrypt_snapshot(snapshot: &[u8], master_password: &[u8]) -> Result<Vec<u
         return Err(BackupError::InvalidPassword);
     }
 
-    if snapshot.len() > MAX_BACKUP_SIZE - HEADER_SIZE - AUTH_TAG_SIZE {
+    if snapshot.len() > MAX_BACKUP_SIZE - V2_HEADER_SIZE - AUTH_TAG_SIZE {
         return Err(BackupError::TooLarge);
     }
+
+    let settings = CURRENT_ARGON2_PARAMS;
 
     let salt = generate_salt();
     let mut nonce = [0u8; NONCE_SIZE];
     OsRng.fill_bytes(&mut nonce);
 
-    let key = derive_wrapping_key(master_password, &salt).map_err(|_| BackupError::Encryption)?;
+    let key = derive_wrapping_key(master_password, &salt, &settings)
+        .map_err(|_| BackupError::Encryption)?;
 
     let cipher = XChaCha20Poly1305::new_from_slice(&*key).map_err(|_| BackupError::Encryption)?;
 
-    let mut header = Vec::with_capacity(HEADER_SIZE);
+    let mut header = Vec::with_capacity(V2_HEADER_SIZE);
     header.extend_from_slice(MAGIC);
-    header.extend_from_slice(&VERSION);
+    header.extend_from_slice(&VERSION_2.to_be_bytes());
+    header.extend_from_slice(&settings.memory_cost.to_be_bytes());
+    header.extend_from_slice(&settings.iterations.to_be_bytes());
+    header.extend_from_slice(&settings.parallelism.to_be_bytes());
     header.extend_from_slice(&salt);
     header.extend_from_slice(&nonce);
 
@@ -163,27 +188,57 @@ pub fn decrypt_snapshot(
         return Err(BackupError::TooLarge);
     }
 
-    if backup.len() < HEADER_SIZE + AUTH_TAG_SIZE {
+    if backup.len() < 10 || &backup[..8] != MAGIC {
         return Err(BackupError::InvalidFormat);
     }
 
-    let header = &backup[..HEADER_SIZE];
+    // Reads a big-endian u32 from the header.
+    let read_u32 = |offset: usize| -> Result<u32, BackupError> {
+        let bytes: [u8; 4] = backup
+            .get(offset..offset + 4)
+            .and_then(|slice| slice.try_into().ok())
+            .ok_or(BackupError::InvalidFormat)?;
 
-    if &header[..8] != MAGIC || header[8..10] != VERSION {
+        Ok(u32::from_be_bytes(bytes))
+    };
+
+    let (header_size, settings) = match u16::from_be_bytes([backup[8], backup[9]]) {
+        VERSION_1 => (V1_HEADER_SIZE, V1_ARGON2_PARAMS),
+        VERSION_2 => (
+            V2_HEADER_SIZE,
+            Argon2Params {
+                memory_cost: read_u32(10)?,
+                iterations: read_u32(14)?,
+                parallelism: read_u32(18)?,
+            },
+        ),
+        _ => return Err(BackupError::InvalidFormat),
+    };
+
+    // Reject unsupported settings before the expensive key derivation.
+    if !settings.is_supported() {
         return Err(BackupError::InvalidFormat);
     }
 
-    let salt: [u8; SALT_SIZE] = header[10..10 + SALT_SIZE]
+    if backup.len() < header_size + AUTH_TAG_SIZE {
+        return Err(BackupError::InvalidFormat);
+    }
+
+    let header = &backup[..header_size];
+
+    // Both versions end the header with the salt followed by the nonce.
+    let salt_start = header_size - SALT_SIZE - NONCE_SIZE;
+
+    let salt: [u8; SALT_SIZE] = header[salt_start..salt_start + SALT_SIZE]
         .try_into()
         .map_err(|_| BackupError::InvalidFormat)?;
 
-    let nonce_start = 10 + SALT_SIZE;
-    let nonce: [u8; NONCE_SIZE] = header[nonce_start..HEADER_SIZE]
+    let nonce: [u8; NONCE_SIZE] = header[salt_start + SALT_SIZE..header_size]
         .try_into()
         .map_err(|_| BackupError::InvalidFormat)?;
 
-    let key =
-        derive_wrapping_key(master_password, &salt).map_err(|_| BackupError::Authentication)?;
+    let key = derive_wrapping_key(master_password, &salt, &settings)
+        .map_err(|_| BackupError::Authentication)?;
 
     let cipher =
         XChaCha20Poly1305::new_from_slice(&*key).map_err(|_| BackupError::Authentication)?;
@@ -192,7 +247,7 @@ pub fn decrypt_snapshot(
         .decrypt(
             XNonce::from_slice(&nonce),
             Payload {
-                msg: &backup[HEADER_SIZE..],
+                msg: &backup[header_size..],
                 aad: header,
             },
         )
@@ -248,6 +303,16 @@ fn validate_snapshot(snapshot: &[u8], master_password: Option<&[u8]>) -> Result<
         return Err(BackupError::SnapshotDeserialization(format!(
             "quick_check returned: {integrity}"
         )));
+    }
+
+    // Reject databases from a newer schema before checking their structure.
+    // Older versions are accepted and upgraded after installation.
+    match crate::database::schema_version(&connection) {
+        Ok(version) if version <= crate::database::SCHEMA_VERSION => {}
+        Ok(_) | Err(crate::database::DatabaseError::UnsupportedSchemaVersion(_)) => {
+            return Err(BackupError::UnsupportedSchemaVersion);
+        }
+        Err(_) => return Err(BackupError::InvalidDatabase),
     }
 
     // Verify the expected columns in each required table.
@@ -333,6 +398,93 @@ fn validate_snapshot(snapshot: &[u8], master_password: Option<&[u8]>) -> Result<
     }
 
     Ok(())
+}
+
+static BACKUP_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+#[link(name = "Kernel32")]
+unsafe extern "system" {
+    fn MoveFileExW(existing_file_name: *const u16, new_file_name: *const u16, flags: u32) -> i32;
+}
+
+/// Writes an encrypted backup to a temporary file beside the destination,
+/// flushes it, then atomically moves it into place.
+pub fn write_backup_atomically(
+    destination: &std::path::Path,
+    contents: &[u8],
+) -> std::io::Result<()> {
+    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+    const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+
+    let file_name = destination
+        .file_name()
+        .ok_or_else(|| std::io::Error::other("Invalid backup filename"))?
+        .to_string_lossy();
+
+    let parent = destination
+        .parent()
+        .ok_or_else(|| std::io::Error::other("Invalid backup directory"))?;
+
+    // Create a unique temporary file beside the destination.
+    let (temp_path, mut file) = loop {
+        let counter = BACKUP_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+
+        let temp_path = parent.join(format!(
+            ".{}.{}.{}.tmp",
+            file_name,
+            std::process::id(),
+            counter
+        ));
+
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+        {
+            Ok(file) => break (temp_path, file),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    };
+
+    // Write and flush the encrypted backup before replacing anything.
+    let write_result = (|| {
+        file.write_all(contents)?;
+        file.sync_all()?;
+        drop(file);
+
+        let source: Vec<u16> = temp_path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let target: Vec<u16> = destination
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+
+        let result = unsafe {
+            MoveFileExW(
+                source.as_ptr(),
+                target.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        };
+
+        if result == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+
+        Ok(())
+    })();
+
+    if write_result.is_err() {
+        let _ = std::fs::remove_file(&temp_path);
+    }
+
+    write_result
 }
 
 static RESTORE_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);

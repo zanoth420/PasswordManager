@@ -2,6 +2,7 @@ import type { FormEvent } from "react";
 import FormActions from "./FormActions";
 import FormPanel from "./FormPanel";
 import TextField from "./TextField";
+import { MIN_MASTER_PASSWORD_LENGTH } from "../utils/passwordPolicy";
 
 type ChangeMasterPasswordFormProps = {
   currentPassword: string;
@@ -29,7 +30,7 @@ export default function ChangeMasterPasswordForm({
   return (
     <FormPanel
       title="Change master password"
-      description="Enter your current password and choose a new master password."
+      description={`Enter your current password and choose a new master password of at least ${MIN_MASTER_PASSWORD_LENGTH} characters.`}
       onSubmit={onSubmit}
     >
       <TextField

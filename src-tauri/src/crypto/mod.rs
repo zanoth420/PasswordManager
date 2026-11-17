@@ -3,8 +3,8 @@ mod keys;
 
 pub use encryption::{NONCE_SIZE, decrypt_vault_key, encrypt_vault_key};
 pub use keys::{
-    ARGON2_ITERATIONS, ARGON2_MEMORY_COST, ARGON2_PARALLELISM, KEY_SIZE, SALT_SIZE,
-    derive_wrapping_key, generate_salt, generate_vault_key,
+    ARGON2_64_MIB_T3, ARGON2_256_MIB_T4, Argon2Params, CURRENT_ARGON2_PARAMS, KEY_SIZE, SALT_SIZE,
+    SUPPORTED_ARGON2_PARAMS, derive_wrapping_key, generate_salt, generate_vault_key,
 };
 
 #[derive(Debug, thiserror::Error)]

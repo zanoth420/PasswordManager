@@ -2,8 +2,7 @@ use rusqlite::{Connection, OptionalExtension};
 use zeroize::Zeroizing;
 
 use crate::crypto::{
-    ARGON2_ITERATIONS, ARGON2_MEMORY_COST, ARGON2_PARALLELISM, KEY_SIZE, NONCE_SIZE, SALT_SIZE,
-    decrypt_vault_key, derive_wrapping_key,
+    Argon2Params, KEY_SIZE, NONCE_SIZE, SALT_SIZE, decrypt_vault_key, derive_wrapping_key,
 };
 
 use super::VaultError;
@@ -55,13 +54,16 @@ pub fn unlock_vault(
     let (key_slot, salt_bytes, nonce_bytes, wrapped_key, memory_cost, iterations, parallelism) =
         key_record;
 
-    // Reject unsupported or modified Argon2 settings.
-    // This also prevents untrusted database values from requesting
-    // unexpectedly expensive key derivation.
-    if memory_cost != ARGON2_MEMORY_COST
-        || iterations != ARGON2_ITERATIONS
-        || parallelism != ARGON2_PARALLELISM
-    {
+    // Derive with the settings this record was created with, but only if
+    // they are on the supported list. This also prevents untrusted
+    // database values from requesting unexpectedly expensive derivation.
+    let settings = Argon2Params {
+        memory_cost,
+        iterations,
+        parallelism,
+    };
+
+    if !settings.is_supported() {
         return Err(VaultError::AuthenticationFailed);
     }
 
@@ -75,7 +77,7 @@ pub fn unlock_vault(
         .map_err(|_| VaultError::AuthenticationFailed)?;
 
     // Recreate the wrapping key from the entered master password.
-    let wrapping_key = derive_wrapping_key(master_password, &salt)
+    let wrapping_key = derive_wrapping_key(master_password, &salt, &settings)
         .map_err(|_| VaultError::AuthenticationFailed)?;
 
     // Authentication succeeds only if the password and authenticated

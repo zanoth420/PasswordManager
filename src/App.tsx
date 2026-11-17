@@ -11,6 +11,10 @@ import { useCredentials } from "./hooks/useCredentials";
 import { useMasterPasswordChange } from "./hooks/useMasterPasswordChange";
 import { emptyCredential } from "./types/credential";
 import { errorMessage } from "./utils/errors";
+import {
+  isMasterPasswordLongEnough,
+  masterPasswordTooShortMessage,
+} from "./utils/passwordPolicy";
 
 import AuthScreen from "./screens/AuthScreen";
 import CredentialDetailsScreen from "./screens/CredentialDetailsScreen";
@@ -42,6 +46,11 @@ function App() {
   useEffect(() => {
     async function checkVault() {
       try {
+        // A reloaded webview starts with no UI state, but the Rust session
+        // may still be unlocked. Lock it so the UI never shows the unlock
+        // screen while the vault key is still held in memory.
+        await invoke("lock_vault");
+
         const existingId = await invoke<string | null>("get_existing_vault");
 
         setVaultId(existingId);
@@ -60,6 +69,11 @@ function App() {
 
     if (!password) {
       setError("Please enter your master password.");
+      return;
+    }
+
+    if (screen === "create" && !isMasterPasswordLongEnough(password)) {
+      setError(masterPasswordTooShortMessage);
       return;
     }
 
@@ -191,6 +205,7 @@ function App() {
   return (
     <VaultScreen
       credentials={credentials.credentials}
+      unreadableCount={credentials.unreadableCount}
       search={credentials.search}
       error={error}
       showAddForm={credentials.showAddForm}

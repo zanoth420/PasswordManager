@@ -2,6 +2,10 @@ import { useState } from "react";
 import type { Dispatch, FormEvent, SetStateAction } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "../utils/errors";
+import {
+  isMasterPasswordLongEnough,
+  masterPasswordTooShortMessage,
+} from "../utils/passwordPolicy";
 
 export function useMasterPasswordChange(
   setError: Dispatch<SetStateAction<string>>,
@@ -32,6 +36,11 @@ export function useMasterPasswordChange(
       !confirmNewMasterPassword
     ) {
       setError("Please fill in all password fields.");
+      return;
+    }
+
+    if (!isMasterPasswordLongEnough(newMasterPassword)) {
+      setError(masterPasswordTooShortMessage);
       return;
     }
 

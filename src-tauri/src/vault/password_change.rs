@@ -1,10 +1,7 @@
-use crate::crypto::{
-    ARGON2_ITERATIONS, ARGON2_MEMORY_COST, ARGON2_PARALLELISM, derive_wrapping_key,
-    encrypt_vault_key, generate_salt,
-};
+use crate::crypto::{CURRENT_ARGON2_PARAMS, derive_wrapping_key, encrypt_vault_key, generate_salt};
 use rusqlite::{Connection, OptionalExtension};
 
-use super::{VaultError, unlock_vault};
+use super::{VaultError, unlock_vault, validate_new_master_password};
 
 /// Changes the master password without changing the vault encryption key.
 pub fn change_master_password(
@@ -13,9 +10,8 @@ pub fn change_master_password(
     current_password: &[u8],
     new_password: &[u8],
 ) -> Result<(), VaultError> {
-    if new_password.is_empty() {
-        return Err(VaultError::EmptyMasterPassword);
-    }
+    // Check the new password before any expensive key derivation.
+    validate_new_master_password(new_password)?;
 
     // Verify the current password and recover the existing DEK.
     let vault_key = unlock_vault(connection, vault_id, current_password)?;
@@ -30,9 +26,10 @@ pub fn change_master_password(
         .optional()?
         .ok_or(VaultError::AuthenticationFailed)?;
 
-    // Generate fresh password-wrapping parameters.
+    // Generate fresh password-wrapping parameters. The new record always
+    // uses the current Argon2 settings, which also upgrades older records.
     let salt = generate_salt();
-    let wrapping_key = derive_wrapping_key(new_password, &salt)?;
+    let wrapping_key = derive_wrapping_key(new_password, &salt, &CURRENT_ARGON2_PARAMS)?;
 
     // Wrap the SAME vault key using the new password.
     let (nonce, wrapped_key) = encrypt_vault_key(&vault_key, &wrapping_key, vault_id, &key_slot)?;
@@ -56,9 +53,9 @@ pub fn change_master_password(
             salt.as_slice(),
             nonce.as_slice(),
             wrapped_key,
-            ARGON2_MEMORY_COST,
-            ARGON2_ITERATIONS,
-            ARGON2_PARALLELISM,
+            CURRENT_ARGON2_PARAMS.memory_cost,
+            CURRENT_ARGON2_PARAMS.iterations,
+            CURRENT_ARGON2_PARAMS.parallelism,
             vault_id,
             key_slot,
         ],

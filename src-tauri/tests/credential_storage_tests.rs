@@ -1,8 +1,8 @@
 use rusqlite::{Connection, params};
 
 use password_manager_lib::credentials::{
-    Credential, create_credential, delete_credential, get_credential, list_credentials,
-    update_credential,
+    Credential, CredentialStorageError, create_credential, delete_credential, get_credential,
+    list_credentials, update_credential,
 };
 use password_manager_lib::database::initialize_schema;
 use password_manager_lib::state::VaultSession;
@@ -43,7 +43,7 @@ fn credential_crud_round_trip() {
     let id = create_credential(&connection, &session, &original).unwrap();
 
     // LIST
-    let summaries = list_credentials(&connection, &session).unwrap();
+    let summaries = list_credentials(&connection, &session).unwrap().credentials;
     assert_eq!(summaries.len(), 1);
     assert_eq!(summaries[0].id, id);
     assert_eq!(summaries[0].title, "GitHub");
@@ -70,7 +70,12 @@ fn credential_crud_round_trip() {
     delete_credential(&connection, &session, &id).unwrap();
 
     assert!(get_credential(&connection, &session, &id).is_err());
-    assert!(list_credentials(&connection, &session).unwrap().is_empty());
+    assert!(
+        list_credentials(&connection, &session)
+            .unwrap()
+            .credentials
+            .is_empty()
+    );
 }
 
 #[test]
@@ -88,6 +93,7 @@ fn credentials_are_isolated_between_vaults() {
     assert!(
         list_credentials(&connection, &session_two)
             .unwrap()
+            .credentials
             .is_empty()
     );
 
@@ -95,7 +101,10 @@ fn credentials_are_isolated_between_vaults() {
 
     // The original vault must still have its credential.
     assert_eq!(
-        list_credentials(&connection, &session_one).unwrap().len(),
+        list_credentials(&connection, &session_one)
+            .unwrap()
+            .credentials
+            .len(),
         1
     );
 }
@@ -141,4 +150,95 @@ fn credential_data_is_encrypted_and_tampering_is_detected() {
 
     // Authenticated encryption must reject modified ciphertext.
     assert!(get_credential(&connection, &session, &id).is_err());
+}
+
+// A stored nonce of the wrong size is reported as an invalid record when
+// opened, and counted as unreadable when listing.
+#[test]
+fn invalid_nonce_length_is_reported_as_invalid_record() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    let session = setup_vault(&mut connection);
+
+    let id = create_credential(&connection, &session, &sample_credential()).unwrap();
+
+    connection
+        .execute(
+            "UPDATE credentials SET nonce = zeroblob(12) WHERE id = ?1",
+            params![id],
+        )
+        .unwrap();
+
+    assert!(matches!(
+        get_credential(&connection, &session, &id),
+        Err(CredentialStorageError::InvalidRecord)
+    ));
+
+    let list = list_credentials(&connection, &session).unwrap();
+    assert!(list.credentials.is_empty());
+    assert_eq!(list.unreadable_count, 1);
+}
+
+// Copying one record's ciphertext and nonce over another row must fail,
+// because storage binds each row's own ID into the AAD.
+#[test]
+fn swapped_credential_records_are_rejected() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    let session = setup_vault(&mut connection);
+
+    let first_id = create_credential(&connection, &session, &sample_credential()).unwrap();
+
+    let second = Credential {
+        title: "Second".to_string(),
+        website: None,
+        username: None,
+        password: "different-test-password".to_string(),
+        notes: None,
+    };
+    let second_id = create_credential(&connection, &session, &second).unwrap();
+
+    connection
+        .execute(
+            "
+            UPDATE credentials
+            SET encrypted_data = (SELECT encrypted_data FROM credentials WHERE id = ?1),
+                nonce = (SELECT nonce FROM credentials WHERE id = ?1)
+            WHERE id = ?2
+            ",
+            params![first_id, second_id],
+        )
+        .unwrap();
+
+    assert!(matches!(
+        get_credential(&connection, &session, &second_id),
+        Err(CredentialStorageError::Crypto(_))
+    ));
+
+    // The source record itself is unaffected.
+    assert!(get_credential(&connection, &session, &first_id).unwrap() == sample_credential());
+}
+
+// One corrupted record must not hide the rest of the vault: it is skipped
+// and counted, no data from it is returned, and intact records still list.
+#[test]
+fn corrupted_record_is_skipped_and_counted() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    let session = setup_vault(&mut connection);
+
+    let intact_id = create_credential(&connection, &session, &sample_credential()).unwrap();
+    let corrupted_id = create_credential(&connection, &session, &sample_credential()).unwrap();
+
+    connection
+        .execute(
+            "UPDATE credentials SET encrypted_data = zeroblob(64) WHERE id = ?1",
+            params![corrupted_id],
+        )
+        .unwrap();
+
+    let list = list_credentials(&connection, &session).unwrap();
+    assert_eq!(list.unreadable_count, 1);
+    assert_eq!(list.credentials.len(), 1);
+    assert_eq!(list.credentials[0].id, intact_id);
+
+    assert!(get_credential(&connection, &session, &corrupted_id).is_err());
+    assert!(get_credential(&connection, &session, &intact_id).unwrap() == sample_credential());
 }

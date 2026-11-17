@@ -14,6 +14,9 @@ pub enum DatabaseError {
 
     #[error("SQLite error: {0}")]
     Sqlite(#[from] rusqlite::Error),
+
+    #[error("Database schema version {0} is not supported by this version of the application")]
+    UnsupportedSchemaVersion(i64),
 }
 
 pub fn open_database(app: &tauri::AppHandle) -> Result<Connection, DatabaseError> {

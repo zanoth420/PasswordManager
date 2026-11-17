@@ -5,8 +5,8 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::crypto::{
-    ARGON2_ITERATIONS, ARGON2_MEMORY_COST, ARGON2_PARALLELISM, KEY_SIZE, derive_wrapping_key,
-    encrypt_vault_key, generate_salt, generate_vault_key,
+    CURRENT_ARGON2_PARAMS, KEY_SIZE, derive_wrapping_key, encrypt_vault_key, generate_salt,
+    generate_vault_key,
 };
 
 use crate::crypto::CryptoError;
@@ -20,11 +20,39 @@ pub enum VaultError {
     #[error("Master password cannot be empty")]
     EmptyMasterPassword,
 
+    #[error("Master password must be at least {MIN_MASTER_PASSWORD_CHARS} characters")]
+    MasterPasswordTooShort,
+
     #[error("Cryptographic operation failed: {0}")]
     Crypto(#[from] CryptoError),
 
     #[error("Database operation failed: {0}")]
     Database(#[from] rusqlite::Error),
+}
+
+/// Minimum length of a new master password, in characters.
+///
+/// Applies when a vault is created or its password is changed. Unlocking
+/// never checks length, so existing vaults with shorter passwords still open.
+pub const MIN_MASTER_PASSWORD_CHARS: usize = 12;
+
+/// Checks a new master password against the minimum requirements.
+pub fn validate_new_master_password(master_password: &[u8]) -> Result<(), VaultError> {
+    if master_password.is_empty() {
+        return Err(VaultError::EmptyMasterPassword);
+    }
+
+    // Count characters rather than bytes so non-ASCII passwords are not
+    // credited with extra length. Passwords arrive as UTF-8 strings.
+    let characters = std::str::from_utf8(master_password)
+        .map(|text| text.chars().count())
+        .unwrap_or(master_password.len());
+
+    if characters < MIN_MASTER_PASSWORD_CHARS {
+        return Err(VaultError::MasterPasswordTooShort);
+    }
+
+    Ok(())
 }
 
 // Contains the result of creating a vault.
@@ -49,10 +77,8 @@ pub fn create_vault(
     connection: &mut Connection,
     master_password: &[u8],
 ) -> Result<CreatedVault, VaultError> {
-    // An empty password should never be accepted.
-    if master_password.is_empty() {
-        return Err(VaultError::EmptyMasterPassword);
-    }
+    // Empty or too-short passwords are never accepted.
+    validate_new_master_password(master_password)?;
 
     // Every vault receives a unique random identifier.
     let vault_id = Uuid::new_v4().to_string();
@@ -68,7 +94,7 @@ pub fn create_vault(
     let salt = generate_salt();
 
     // Derive a 256-bit wrapping key from the master password.
-    let wrapping_key = derive_wrapping_key(master_password, &salt)?;
+    let wrapping_key = derive_wrapping_key(master_password, &salt, &CURRENT_ARGON2_PARAMS)?;
 
     // Encrypt the DEK with the wrapping key.
     // The vault ID and key slot are authenticated as AAD.
@@ -117,9 +143,9 @@ pub fn create_vault(
             salt.as_slice(),
             nonce.as_slice(),
             wrapped_key,
-            ARGON2_MEMORY_COST,
-            ARGON2_ITERATIONS,
-            ARGON2_PARALLELISM,
+            CURRENT_ARGON2_PARAMS.memory_cost,
+            CURRENT_ARGON2_PARAMS.iterations,
+            CURRENT_ARGON2_PARAMS.parallelism,
             timestamp,
         ],
     )?;

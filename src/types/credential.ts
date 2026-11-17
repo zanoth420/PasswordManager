@@ -6,6 +6,13 @@ export type CredentialSummary = {
   username: string | null;
 };
 
+// Returned by list_credentials: readable summaries, plus how many records
+// could not be authenticated or decoded.
+export type CredentialList = {
+  credentials: CredentialSummary[];
+  unreadableCount: number;
+};
+
 export type Credential = {
   title: string;
   website: string | null;

@@ -13,6 +13,7 @@ import TopBar from "../components/TopBar";
 
 type VaultScreenProps = {
   credentials: CredentialSummary[];
+  unreadableCount: number;
   search: string;
   error: string;
   showAddForm: boolean;
@@ -67,6 +68,7 @@ type VaultScreenProps = {
 
 export default function VaultScreen({
   credentials,
+  unreadableCount,
   search,
   error,
   showAddForm,
@@ -184,6 +186,16 @@ export default function VaultScreen({
         </div>
 
         <Message variant="error" text={error} />
+        <Message
+          variant="error"
+          text={
+            unreadableCount > 0
+              ? `${unreadableCount} saved ${
+                  unreadableCount === 1 ? "record" : "records"
+                } could not be read. The vault data may be damaged or modified.`
+              : ""
+          }
+        />
         <Message variant="success" text={passwordChangeMessage} />
         <Message variant="success" text={backupMessage} />
 
@@ -249,6 +261,7 @@ export default function VaultScreen({
           type="search"
           placeholder="Search credentials..."
           aria-label="Search credentials"
+          autoComplete="off"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
         />

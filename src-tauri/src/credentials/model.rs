@@ -69,3 +69,12 @@ pub struct CredentialSummary {
     pub website: Option<String>,
     pub username: Option<String>,
 }
+
+/// The readable credentials in a vault, plus how many records could not
+/// be authenticated or decoded. No data from unreadable records is returned.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CredentialList {
+    pub credentials: Vec<CredentialSummary>,
+    pub unreadable_count: usize,
+}
