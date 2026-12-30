@@ -191,10 +191,10 @@ export default function VaultScreen({
               ref={trigger}
               onClick={() => setActionsOpen(!actionsOpen)}
             >
-              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-                <circle cx="5" cy="12" r="2" />
-                <circle cx="12" cy="12" r="2" />
-                <circle cx="19" cy="12" r="2" />
+              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="4.5" cy="12" r="2.25" />
+                <circle cx="12" cy="12" r="2.25" />
+                <circle cx="19.5" cy="12" r="2.25" />
               </svg>
             </button>
             <div id="vault-actions" className="actions-dropdown" hidden={!actionsOpen}>

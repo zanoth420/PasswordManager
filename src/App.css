@@ -79,15 +79,34 @@
 
 /* Authenticated shell */
 
+/* Leave document scrolling available on the create and unlock screens. */
+html:has(.vault-shell),
+body:has(.vault-shell) {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .vault-shell {
+  position: fixed;
+  inset: 0;
+  overflow: clip;
   display: grid;
   grid-template-columns: clamp(196px, 24vw, 280px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-  height: 100vh;
 }
 
-.vault-shell main {
-  overflow: auto;
+.vault-shell > main,
+.vault-nav {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+
+.vault-shell > main {
   background: var(--surface);
 }
 
@@ -96,7 +115,6 @@
   flex-direction: column;
   gap: 6px;
   padding: 12px;
-  overflow: auto;
   background: var(--bg);
 }
 
@@ -228,9 +246,10 @@
   position: relative;
 }
 
-.actions-trigger {
+.btn.actions-trigger {
   width: 40px;
   padding: 0;
+  color: var(--text);
 }
 
 .actions-dropdown {
@@ -277,11 +296,11 @@
 
 .credential-card {
   width: 100%;
-  min-height: 70px;
+  min-height: 68px;
   padding: 12px 15px;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   text-align: left;
   background: var(--surface-2);
   border: 1px solid var(--border-subtle);
@@ -291,9 +310,17 @@
     border-color 0.15s;
 }
 
-.credential-card:hover:not(:disabled) {
+.credential-card:hover:not(:disabled),
+.credential-card:focus-visible {
   background: var(--surface-3);
-  border-color: var(--border);
+  border-color: color-mix(in srgb, var(--accent-soft) 25%, var(--border));
+}
+
+.credential-card:focus-visible {
+  border-color: var(--accent-soft);
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+  scroll-margin-block: 6px;
 }
 
 .credential-card:disabled {
@@ -302,8 +329,8 @@
 
 .credential-icon {
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -374,19 +401,31 @@
 }
 
 .credential-details-page {
+  max-width: 900px;
+  margin-inline: auto;
   gap: 12px;
   padding-top: 12px;
 }
 
 .details-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.details-title {
+  display: flex;
+  flex: 1 1 230px;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
 }
 
 .details-heading .credential-icon {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   font-size: 18px;
 }
 
@@ -398,30 +437,33 @@
   overflow-wrap: anywhere;
 }
 
-.details-heading p {
-  margin: 4px 0 0;
-  color: var(--text-muted);
+.panel.detail-section {
+  padding: 14px 18px;
+  background: var(--surface-2);
 }
 
-.panel.detail-list {
-  padding: 4px 16px;
+.detail-section h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .detail-row {
-  padding: 10px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  gap: 12px;
 }
 
 .detail-row + .detail-row {
-  border-top: 1px solid var(--border-subtle);
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
 }
 
 .detail-label {
-  color: var(--text-faint);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 21px;
 }
 
 .detail-value {
@@ -433,19 +475,22 @@
 
 .password-display {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
 .password-display .detail-value {
+  min-width: 0;
+  flex: 1 1 140px;
   font-family: var(--font-mono);
   letter-spacing: 0.5px;
 }
 
 .password-actions {
   display: flex;
-  flex-shrink: 0;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -454,7 +499,7 @@
 }
 
 .details-actions {
-  justify-content: space-between;
+  justify-content: flex-start;
 }
 
 .confirm-panel p {
@@ -500,11 +545,13 @@
   .page-heading {
     align-items: flex-start;
     flex-direction: column;
+    gap: 10px;
   }
 
   .vault-list-page,
   .credential-details-page {
-    padding: 14px 16px;
+    padding: 10px 16px;
+    gap: 10px;
   }
 
   .heading-actions {
@@ -512,8 +559,41 @@
     justify-content: space-between;
   }
 
-  .password-display {
-    align-items: flex-start;
-    flex-direction: column;
+  .panel.detail-section {
+    padding: 12px 14px;
+  }
+
+  .detail-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
+@media (max-height: 520px) {
+  .topbar {
+    height: 52px;
+  }
+
+  .vault-nav {
+    padding-block: 4px;
+    gap: 4px;
+  }
+
+  .vault-nav button {
+    min-height: 38px;
+  }
+
+  .vault-list-page,
+  .credential-details-page {
+    padding-block: 8px 12px;
+    gap: 10px;
+  }
+
+  .panel.detail-section {
+    padding-block: 10px;
+  }
+
+  .detail-section h2 {
+    margin-bottom: 6px;
   }
 }

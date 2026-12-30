@@ -28,14 +28,13 @@ type CredentialDetailsScreenProps = {
 type DetailRowProps = {
   label: string;
   value: string | null;
-  className?: string;
 };
 
-function DetailRow({ label, value, className = "" }: DetailRowProps) {
+function DetailRow({ label, value }: DetailRowProps) {
   return (
     <div className="detail-row">
       <span className="detail-label">{label}</span>
-      <p className={`detail-value ${className}`}>{value || "—"}</p>
+      <p className="detail-value">{value || "—"}</p>
     </div>
   );
 }
@@ -71,12 +70,15 @@ export default function CredentialDetailsScreen({
       </button>
 
       <div className="details-heading">
-        <CredentialIcon title={credential.title} />
-
-        <div>
-          <h1>{credential.title}</h1>
-          <p>Credential details</p>
+        <div className="details-title">
+          <CredentialIcon title={credential.title} />
+          <h1>{credential.title.trim() || "Untitled credential"}</h1>
         </div>
+        {!isEditing && (
+          <button type="button" className="btn btn-primary" onClick={onEdit}>
+            Edit credential
+          </button>
+        )}
       </div>
 
       <Message variant="error" text={error} />
@@ -94,43 +96,43 @@ export default function CredentialDetailsScreen({
         />
       ) : (
         <>
-          <div className="panel detail-list">
+          <section className="panel detail-section">
+            <h2>Account</h2>
             <DetailRow label="Website" value={credential.website} />
             <DetailRow label="Username / Email" value={credential.username} />
+          </section>
 
-            <div className="detail-row">
-              <span className="detail-label">Password</span>
-              <div className="password-display">
-                <p className="detail-value">
-                  {showPassword ? credential.password : "••••••••••••"}
-                </p>
+          <section className="panel detail-section">
+            <h2>Password</h2>
+            <div className="password-display">
+              <p className="detail-value">
+                {showPassword ? credential.password : "••••••••••••"}
+              </p>
 
-                <div className="password-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={onTogglePassword}
-                  >
-                    {showPassword ? "Hide" : "Reveal"}
-                  </button>
+              <div className="password-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={onTogglePassword}
+                >
+                  {showPassword ? "Hide" : "Reveal"}
+                </button>
 
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={onCopyPassword}
-                  >
-                    Copy
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={onCopyPassword}
+                >
+                  Copy
+                </button>
               </div>
             </div>
+          </section>
 
-            <DetailRow
-              label="Notes"
-              value={credential.notes}
-              className="notes-content"
-            />
-          </div>
+          <section className="panel detail-section">
+            <h2>Notes</h2>
+            <p className="detail-value notes-content">{credential.notes || "—"}</p>
+          </section>
 
           <div className="form-actions details-actions">
             <button
@@ -140,14 +142,6 @@ export default function CredentialDetailsScreen({
               disabled={deleting}
             >
               Delete credential
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={onEdit}
-            >
-              Edit credential
             </button>
           </div>
 

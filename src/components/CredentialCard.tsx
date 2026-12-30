@@ -14,6 +14,8 @@ export default function CredentialCard({
   disabled,
   onOpen,
 }: CredentialCardProps) {
+  const secondary = credential.username?.trim() || credential.website?.trim();
+
   return (
     <button
       className="credential-card"
@@ -24,11 +26,13 @@ export default function CredentialCard({
       <CredentialIcon title={credential.title} />
 
       <div className="credential-info">
-        <h2>{credential.title}</h2>
-        <p>{credential.username || credential.website || "No details"}</p>
+        <h2>{credential.title.trim() || "Untitled credential"}</h2>
+        <p>{secondary || "No details"}</p>
       </div>
 
-      <span className="card-arrow">{opening ? "..." : "›"}</span>
+      <span className="card-arrow" aria-hidden="true">
+        {opening ? "..." : "›"}
+      </span>
     </button>
   );
 }

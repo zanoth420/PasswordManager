@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Message from "./Message";
 import PasswordGenerator from "./PasswordGenerator";
@@ -7,7 +7,7 @@ import TopBar, { LockIcon } from "./TopBar";
 type AppShellProps = {
   children: ReactNode;
   error: string;
-  inDetails: boolean;
+  detailId: string | null;
   navigatingDisabled: boolean;
   onBack: () => void;
   onLock: () => void;
@@ -18,7 +18,7 @@ type AppShellProps = {
 export default function AppShell({
   children,
   error,
-  inDetails,
+  detailId,
   navigatingDisabled,
   onBack,
   onLock,
@@ -26,9 +26,21 @@ export default function AppShell({
   onUseGeneratedPassword,
 }: AppShellProps) {
   const [showGenerator, setShowGenerator] = useState(false);
+  const workspaceKey = showGenerator ? "generator" : detailId ? `details-${detailId}` : "list";
+  const listScrollTop = useRef<number | null>(null);
+
+  // Save the list offset before its keyed workspace leaves the DOM.
+  // The ref belongs to this unlocked session and disappears on lock.
+  const listRef = useCallback((node: HTMLElement | null) => {
+    if (!node) return;
+    if (listScrollTop.current !== null) node.scrollTop = listScrollTop.current;
+    return () => {
+      listScrollTop.current = node.scrollTop;
+    };
+  }, []);
 
   function navigate(generator: boolean) {
-    if (inDetails) onBack();
+    if (detailId) onBack();
     setShowGenerator(generator);
   }
 
@@ -62,13 +74,15 @@ export default function AppShell({
           Lock vault
         </button>
       </nav>
-      <main key={showGenerator ? "generator" : inDetails ? "details" : "list"}>
+      <main key={workspaceKey} ref={workspaceKey === "list" ? listRef : undefined}>
         {showGenerator ? (
           <div className="page">
             <Message variant="error" text={error} />
             <PasswordGenerator
               onCopyPassword={onCopyGeneratedPassword}
               onUsePassword={(password) => {
+                // Let the new credential form scroll its focused field into view.
+                listScrollTop.current = null;
                 onUseGeneratedPassword(password);
                 setShowGenerator(false);
               }}

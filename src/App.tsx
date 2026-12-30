@@ -278,7 +278,7 @@ function App() {
     <AppShell
       onLock={handleLock}
       error={error}
-      inDetails={Boolean(selectedCredential)}
+      detailId={credentials.selectedCredentialId}
       onBack={credentials.handleBackToList}
       navigatingDisabled={
         credentials.openingCredentialId !== null ||
