@@ -16,6 +16,7 @@ import {
   masterPasswordTooShortMessage,
 } from "./utils/passwordPolicy";
 
+import AppShell from "./components/AppShell";
 import AuthScreen from "./screens/AuthScreen";
 import CredentialDetailsScreen from "./screens/CredentialDetailsScreen";
 import LoadingScreen from "./screens/LoadingScreen";
@@ -172,37 +173,32 @@ function App() {
 
   const { selectedCredential } = credentials;
 
-  if (selectedCredential) {
-    return (
-      <CredentialDetailsScreen
-        credential={selectedCredential}
-        editedCredential={credentials.editedCredential}
-        showPassword={credentials.showPassword}
-        isEditing={credentials.isEditingCredential}
-        saving={credentials.savingCredential}
-        deleting={credentials.deletingCredential}
-        error={error}
-        showDeleteConfirmation={credentials.showDeleteConfirmation}
-        onTogglePassword={() =>
-          credentials.setShowPassword((current) => !current)
-        }
-        onCopyPassword={() => {
-          void clipboard.copyPassword(selectedCredential.password);
-        }}
-        onBack={credentials.handleBackToList}
-        onLock={handleLock}
-        onEdit={credentials.handleEditCredential}
-        onDelete={credentials.handleRequestDelete}
-        onConfirmDelete={credentials.handleDeleteCredential}
-        onCancelDelete={credentials.handleCancelDelete}
-        onEditedCredentialChange={credentials.setEditedCredential}
-        onSaveEdit={credentials.handleUpdateCredential}
-        onCancelEdit={credentials.handleCancelEdit}
-      />
-    );
-  }
-
-  return (
+  const workspace = selectedCredential ? (
+    <CredentialDetailsScreen
+      credential={selectedCredential}
+      editedCredential={credentials.editedCredential}
+      showPassword={credentials.showPassword}
+      isEditing={credentials.isEditingCredential}
+      saving={credentials.savingCredential}
+      deleting={credentials.deletingCredential}
+      error={error}
+      showDeleteConfirmation={credentials.showDeleteConfirmation}
+      onTogglePassword={() =>
+        credentials.setShowPassword((current) => !current)
+      }
+      onCopyPassword={() => {
+        void clipboard.copyPassword(selectedCredential.password);
+      }}
+      onBack={credentials.handleBackToList}
+      onEdit={credentials.handleEditCredential}
+      onDelete={credentials.handleRequestDelete}
+      onConfirmDelete={credentials.handleDeleteCredential}
+      onCancelDelete={credentials.handleCancelDelete}
+      onEditedCredentialChange={credentials.setEditedCredential}
+      onSaveEdit={credentials.handleUpdateCredential}
+      onCancelEdit={credentials.handleCancelEdit}
+    />
+  ) : (
     <VaultScreen
       credentials={credentials.credentials}
       unreadableCount={credentials.unreadableCount}
@@ -213,7 +209,6 @@ function App() {
       savingCredential={credentials.savingCredential}
       openingCredentialId={credentials.openingCredentialId}
       onSearchChange={credentials.setSearch}
-      onLock={handleLock}
       onAddClick={() => {
         setError("");
         backups.setBackupMessage("");
@@ -276,6 +271,23 @@ function App() {
       }}
       onChangeMasterPassword={masterPassword.handleChangeMasterPassword}
       onCancelPasswordChange={masterPassword.handleCancelPasswordChange}
+    />
+  );
+
+  return (
+    <AppShell
+      onLock={handleLock}
+      error={error}
+      inDetails={Boolean(selectedCredential)}
+      onBack={credentials.handleBackToList}
+      navigatingDisabled={
+        credentials.openingCredentialId !== null ||
+        credentials.savingCredential ||
+        credentials.deletingCredential ||
+        backups.restoringBackup ||
+        backups.creatingBackup ||
+        masterPassword.changingMasterPassword
+      }
       onCopyGeneratedPassword={(generatedPassword) => {
         void clipboard.copyPassword(generatedPassword);
       }}
@@ -289,7 +301,9 @@ function App() {
         }));
         showPanel("add", false);
       }}
-    />
+    >
+      {workspace}
+    </AppShell>
   );
 }
 

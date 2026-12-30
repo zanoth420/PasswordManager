@@ -25,7 +25,7 @@ export default function CredentialCard({
 
       <div className="credential-info">
         <h2>{credential.title}</h2>
-        <p>{credential.website || credential.username || "No details"}</p>
+        <p>{credential.username || credential.website || "No details"}</p>
       </div>
 
       <span className="card-arrow">{opening ? "..." : "›"}</span>

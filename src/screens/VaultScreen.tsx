@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { Credential, CredentialSummary } from "../types/credential";
 import BackupForm from "../components/BackupForm";
@@ -7,9 +7,7 @@ import CredentialCard from "../components/CredentialCard";
 import CredentialForm from "../components/CredentialForm";
 import EmptyState from "../components/EmptyState";
 import Message from "../components/Message";
-import PasswordGenerator from "../components/PasswordGenerator";
 import RestoreForm from "../components/RestoreForm";
-import TopBar from "../components/TopBar";
 
 type VaultScreenProps = {
   credentials: CredentialSummary[];
@@ -21,7 +19,6 @@ type VaultScreenProps = {
   savingCredential: boolean;
   openingCredentialId: string | null;
   onSearchChange: (value: string) => void;
-  onLock: () => void;
   onAddClick: () => void;
   onCredentialChange: (credential: Credential) => void;
   onCreateCredential: (event: FormEvent<HTMLFormElement>) => void;
@@ -60,10 +57,6 @@ type VaultScreenProps = {
   onPasswordChangeClick: () => void;
   onChangeMasterPassword: (event: FormEvent<HTMLFormElement>) => void;
   onCancelPasswordChange: () => void;
-
-  // Generated password props
-  onCopyGeneratedPassword: (password: string) => void;
-  onUseGeneratedPassword: (password: string) => void;
 };
 
 export default function VaultScreen({
@@ -76,7 +69,6 @@ export default function VaultScreen({
   savingCredential,
   openingCredentialId,
   onSearchChange,
-  onLock,
   onAddClick,
   onCredentialChange,
   onCreateCredential,
@@ -112,12 +104,7 @@ export default function VaultScreen({
   onPasswordChangeClick,
   onChangeMasterPassword,
   onCancelPasswordChange,
-
-  onCopyGeneratedPassword,
-  onUseGeneratedPassword,
 }: VaultScreenProps) {
-  const [showGenerator, setShowGenerator] = useState(false);
-
   const query = search.toLowerCase();
   const filteredCredentials = credentials.filter(
     (item) =>
@@ -126,12 +113,25 @@ export default function VaultScreen({
       (item.username ?? "").toLowerCase().includes(query),
   );
 
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actions = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!actionsOpen) return;
+    function dismiss(event: PointerEvent) {
+      if (!actions.current?.contains(event.target as Node)) setActionsOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [actionsOpen]);
+
+  function closeActions() {
+    setActionsOpen(false);
+    trigger.current?.focus();
+  }
+
   const tools = [
-    {
-      label: "Password generator",
-      active: showGenerator,
-      onClick: () => setShowGenerator((current) => !current),
-    },
     { label: "Create backup", active: showBackupForm, onClick: onBackupClick },
     {
       label: "Restore backup",
@@ -146,116 +146,82 @@ export default function VaultScreen({
   ];
 
   return (
-    <main className="app-shell">
-      <TopBar onLock={onLock} />
-
-      <section className="page">
-        <div className="page-heading">
-          <div>
-            <h1>My passwords</h1>
-            <p>Your saved credentials</p>
-          </div>
-
-          <div className="heading-actions">
-            <span className="credential-count">
-              {credentials.length} saved
-            </span>
-
-            <button
-              className="btn btn-primary"
-              type="button"
-              onClick={onAddClick}
-            >
-              + Add new
-            </button>
-          </div>
+    <section className="page vault-list-page">
+      <div className="page-heading">
+        <div>
+          <h1>All passwords</h1>
+          <p>{credentials.length} saved {credentials.length === 1 ? "credential" : "credentials"}</p>
         </div>
 
-        <div className="toolbar">
-          {tools.map((tool) => (
-            <button
-              key={tool.label}
-              className="btn btn-secondary btn-sm"
-              type="button"
-              aria-pressed={tool.active}
-              onClick={tool.onClick}
-            >
-              {tool.label}
-            </button>
-          ))}
-        </div>
-
-        <Message variant="error" text={error} />
-        <Message
-          variant="error"
-          text={
-            unreadableCount > 0
-              ? `${unreadableCount} saved ${
-                  unreadableCount === 1 ? "record" : "records"
-                } could not be read. The vault data may be damaged or modified.`
-              : ""
-          }
-        />
-        <Message variant="success" text={passwordChangeMessage} />
-        <Message variant="success" text={backupMessage} />
-
-        {showGenerator && (
-          <PasswordGenerator
-            onCopyPassword={onCopyGeneratedPassword}
-            onUsePassword={(password) => {
-              setShowGenerator(false);
-              onUseGeneratedPassword(password);
+        <div className="heading-actions">
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={onAddClick}
+          >
+            + Add new
+          </button>
+          <div
+            className="vault-actions"
+            ref={actions}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setActionsOpen(false);
             }}
-          />
-        )}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && actionsOpen) {
+                event.preventDefault();
+                closeActions();
+                return;
+              }
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              event.preventDefault();
+              const items = event.currentTarget.querySelectorAll<HTMLButtonElement>(".action-item");
+              const index = Array.from(items).indexOf(document.activeElement as HTMLButtonElement);
+              const next = event.key === "ArrowDown" ? index + 1 : index <= 0 ? items.length - 1 : index - 1;
+              setActionsOpen(true);
+              requestAnimationFrame(() => items[next % items.length].focus());
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-secondary actions-trigger"
+              aria-label="Vault actions"
+              aria-expanded={actionsOpen}
+              aria-controls="vault-actions"
+              ref={trigger}
+              onClick={() => setActionsOpen(!actionsOpen)}
+            >
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="5" cy="12" r="2" />
+                <circle cx="12" cy="12" r="2" />
+                <circle cx="19" cy="12" r="2" />
+              </svg>
+            </button>
+            <div id="vault-actions" className="actions-dropdown" hidden={!actionsOpen}>
+              {tools.map((tool) => (
+                <button
+                  key={tool.label}
+                  type="button"
+                  className="action-item"
+                  aria-pressed={tool.active}
+                  onClick={() => {
+                    closeActions();
+                    tool.onClick();
+                  }}
+                >
+                  {tool.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
 
-        {showBackupForm && (
-          <BackupForm
-            password={backupPassword}
-            busy={creatingBackup}
-            onPasswordChange={onBackupPasswordChange}
-            onSubmit={onCreateBackup}
-            onCancel={onCancelBackup}
-          />
-        )}
-
-        {showRestoreForm && (
-          <RestoreForm
-            password={restorePassword}
-            busy={restoringBackup}
-            onPasswordChange={onRestorePasswordChange}
-            onSubmit={onRestoreBackup}
-            onCancel={onCancelRestore}
-          />
-        )}
-
-        {showPasswordChangeForm && (
-          <ChangeMasterPasswordForm
-            currentPassword={currentMasterPassword}
-            newPassword={newMasterPassword}
-            confirmPassword={confirmNewMasterPassword}
-            busy={changingMasterPassword}
-            onCurrentPasswordChange={onCurrentMasterPasswordChange}
-            onNewPasswordChange={onNewMasterPasswordChange}
-            onConfirmPasswordChange={onConfirmNewMasterPasswordChange}
-            onSubmit={onChangeMasterPassword}
-            onCancel={onCancelPasswordChange}
-          />
-        )}
-
-        {showAddForm && (
-          <CredentialForm
-            idPrefix="new-credential"
-            title="New credential"
-            submitLabel="Save credential"
-            credential={newCredential}
-            saving={savingCredential}
-            onChange={onCredentialChange}
-            onSubmit={onCreateCredential}
-            onCancel={onCancelAdd}
-          />
-        )}
-
+      <div className="vault-search">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="10" cy="10" r="7" />
+          <path d="m15 15 6 6" />
+        </svg>
         <input
           className="field"
           type="search"
@@ -265,30 +231,91 @@ export default function VaultScreen({
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
         />
+      </div>
 
-        {filteredCredentials.length === 0 ? (
-          <EmptyState
-            title={search ? "No matching credentials" : "Your vault is empty"}
-            description={
-              search
-                ? "Try a different search term."
-                : "Your saved credentials will appear here."
-            }
-          />
-        ) : (
-          <div className="credential-list">
-            {filteredCredentials.map((item) => (
-              <CredentialCard
-                key={item.id}
-                credential={item}
-                opening={openingCredentialId === item.id}
-                disabled={openingCredentialId !== null}
-                onOpen={onOpenCredential}
-              />
-            ))}
-          </div>
-        )}
-      </section>
-    </main>
+      <Message variant="error" text={error} />
+      <Message
+        variant="error"
+        text={
+          unreadableCount > 0
+            ? `${unreadableCount} saved ${
+                unreadableCount === 1 ? "record" : "records"
+              } could not be read. The vault data may be damaged or modified.`
+            : ""
+        }
+      />
+      <Message variant="success" text={passwordChangeMessage} />
+      <Message variant="success" text={backupMessage} />
+
+      {showBackupForm && (
+        <BackupForm
+          password={backupPassword}
+          busy={creatingBackup}
+          onPasswordChange={onBackupPasswordChange}
+          onSubmit={onCreateBackup}
+          onCancel={onCancelBackup}
+        />
+      )}
+
+      {showRestoreForm && (
+        <RestoreForm
+          password={restorePassword}
+          busy={restoringBackup}
+          onPasswordChange={onRestorePasswordChange}
+          onSubmit={onRestoreBackup}
+          onCancel={onCancelRestore}
+        />
+      )}
+
+      {showPasswordChangeForm && (
+        <ChangeMasterPasswordForm
+          currentPassword={currentMasterPassword}
+          newPassword={newMasterPassword}
+          confirmPassword={confirmNewMasterPassword}
+          busy={changingMasterPassword}
+          onCurrentPasswordChange={onCurrentMasterPasswordChange}
+          onNewPasswordChange={onNewMasterPasswordChange}
+          onConfirmPasswordChange={onConfirmNewMasterPasswordChange}
+          onSubmit={onChangeMasterPassword}
+          onCancel={onCancelPasswordChange}
+        />
+      )}
+
+      {showAddForm && (
+        <CredentialForm
+          idPrefix="new-credential"
+          title="New credential"
+          submitLabel="Save credential"
+          credential={newCredential}
+          saving={savingCredential}
+          onChange={onCredentialChange}
+          onSubmit={onCreateCredential}
+          onCancel={onCancelAdd}
+        />
+      )}
+
+      {filteredCredentials.length === 0 ? (
+        <EmptyState
+          title={search ? "No matching credentials" : "Your vault is empty"}
+          description={
+            search
+              ? "Try a different search term."
+              : "Your saved credentials will appear here."
+          }
+        />
+      ) : (
+        <div className="credential-list">
+          {filteredCredentials.map((item) => (
+            <CredentialCard
+              key={item.id}
+              credential={item}
+              opening={openingCredentialId === item.id}
+              disabled={openingCredentialId !== null}
+              onOpen={onOpenCredential}
+            />
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
