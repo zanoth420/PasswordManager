@@ -2,6 +2,7 @@ import type { FormEvent } from "react";
 import type { Credential } from "../types/credential";
 import FormActions from "./FormActions";
 import FormPanel from "./FormPanel";
+import PasswordField from "./PasswordField";
 import TextField from "./TextField";
 
 type CredentialFormProps = {
@@ -67,10 +68,9 @@ export default function CredentialForm({
         autoComplete="off"
       />
 
-      <TextField
+      <PasswordField
         id={`${idPrefix}-password`}
         label="Password *"
-        type="password"
         placeholder="Enter password"
         value={credential.password}
         onChange={(value) => update("password", value)}

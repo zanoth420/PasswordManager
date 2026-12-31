@@ -208,6 +208,83 @@ button {
   opacity: 0.7;
 }
 
+.password-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.caps-warning {
+  flex: none;
+  min-width: 6.5em;
+  text-align: right;
+  font-size: 12px;
+  color: var(--accent-text);
+}
+
+.password-input {
+  position: relative;
+}
+
+.password-input .field {
+  padding-right: 48px;
+}
+
+.password-input .field::-ms-reveal {
+  display: none;
+}
+
+.password-input .field:focus {
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+
+.password-input .field[aria-invalid="true"]:not(:focus) {
+  border-color: var(--danger-border);
+}
+
+.password-toggle {
+  position: absolute;
+  inset: 4px 4px 4px auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  padding: 0;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.password-toggle:hover:not(:disabled),
+.password-toggle:focus-visible {
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+.password-toggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.password-feedback {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--success-text);
+}
+
+.password-feedback.invalid {
+  color: var(--danger);
+}
+
+.password-feedback[data-live] {
+  min-height: 1.4em;
+}
+
+.password-feedback:empty:not([data-live]) {
+  display: none;
+}
+
 textarea.field {
   height: auto;
   min-height: 88px;

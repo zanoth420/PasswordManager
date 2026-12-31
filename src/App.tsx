@@ -10,7 +10,7 @@ import { useClipboard } from "./hooks/useClipboard";
 import { useCredentials } from "./hooks/useCredentials";
 import { useMasterPasswordChange } from "./hooks/useMasterPasswordChange";
 import { emptyCredential } from "./types/credential";
-import { errorMessage } from "./utils/errors";
+import { isPasswordRejection } from "./utils/passwordFeedback";
 import {
   isMasterPasswordLongEnough,
   masterPasswordTooShortMessage,
@@ -33,6 +33,10 @@ function App() {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [error, setError] = useState("");
+  const [authErrors, setAuthErrors] = useState<{
+    password?: string;
+    confirmation?: string;
+  }>({});
   const [busy, setBusy] = useState(false);
 
   const credentials = useCredentials(screen === "vault", setError);
@@ -67,19 +71,24 @@ function App() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setAuthErrors({});
 
     if (!password) {
-      setError("Please enter your master password.");
+      setAuthErrors({ password: "Enter your master password." });
       return;
     }
 
     if (screen === "create" && !isMasterPasswordLongEnough(password)) {
-      setError(masterPasswordTooShortMessage);
+      setAuthErrors({ password: masterPasswordTooShortMessage });
       return;
     }
 
     if (screen === "create" && password !== confirmPassword) {
-      setError("The passwords do not match.");
+      setAuthErrors({
+        confirmation: confirmPassword
+          ? "Passwords do not match."
+          : "Confirm your master password.",
+      });
       return;
     }
 
@@ -108,7 +117,13 @@ function App() {
       backups.setBackupMessage("");
       setScreen("vault");
     } catch (err) {
-      setError(errorMessage(err, "The operation failed. Please try again."));
+      if (screen === "unlock" && isPasswordRejection(err)) {
+        setAuthErrors({ password: "Incorrect master password. Try again." });
+      } else {
+        setError(screen === "create"
+          ? "Unable to create the vault. Please try again."
+          : "Unable to unlock the vault. Check your master password and try again.");
+      }
     } finally {
       setBusy(false);
     }
@@ -147,14 +162,22 @@ function App() {
   if (screen === "create" || screen === "unlock") {
     return (
       <AuthScreen
+        key={screen}
         isCreating={screen === "create"}
         password={password}
         confirmPassword={confirmPassword}
         error={error}
+        fieldErrors={authErrors}
         busy={busy}
         backupMessage={backups.backupMessage}
-        onPasswordChange={setPassword}
-        onConfirmPasswordChange={setConfirmPassword}
+        onPasswordChange={(value) => {
+          setPassword(value);
+          if (authErrors.password || authErrors.confirmation) setAuthErrors({});
+        }}
+        onConfirmPasswordChange={(value) => {
+          setConfirmPassword(value);
+          if (authErrors.confirmation) setAuthErrors({});
+        }}
         onSubmit={handleSubmit}
       />
     );

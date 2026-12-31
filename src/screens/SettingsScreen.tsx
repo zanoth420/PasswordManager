@@ -3,7 +3,7 @@ import BackupForm from "../components/BackupForm";
 import ChangeMasterPasswordForm from "../components/ChangeMasterPasswordForm";
 import Message from "../components/Message";
 import RestoreForm from "../components/RestoreForm";
-import { VaultBrand } from "../components/TopBar";
+import Brand from "../components/Brand";
 import type { useBackups } from "../hooks/useBackups";
 import type { useMasterPasswordChange } from "../hooks/useMasterPasswordChange";
 
@@ -45,6 +45,7 @@ export default function SettingsScreen({
         <h2>Security</h2>
         {masterPassword.showPasswordChangeForm ? (
           <ChangeMasterPasswordForm
+            errors={masterPassword.fieldErrors}
             currentPassword={masterPassword.currentMasterPassword}
             newPassword={masterPassword.newMasterPassword}
             confirmPassword={masterPassword.confirmNewMasterPassword}
@@ -128,7 +129,7 @@ export default function SettingsScreen({
       <section className="panel detail-section">
         <h2>About</h2>
         <div className="settings-row">
-          <VaultBrand />
+          <Brand />
           <span className="muted">Version {version}</span>
         </div>
       </section>

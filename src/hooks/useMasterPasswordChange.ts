@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Dispatch, FormEvent, SetStateAction } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { errorMessage } from "../utils/errors";
+import { isPasswordRejection } from "../utils/passwordFeedback";
 import {
   isMasterPasswordLongEnough,
   masterPasswordTooShortMessage,
@@ -16,8 +16,14 @@ export function useMasterPasswordChange(
   const [confirmNewMasterPassword, setConfirmNewMasterPassword] = useState("");
   const [changingMasterPassword, setChangingMasterPassword] = useState(false);
   const [passwordChangeMessage, setPasswordChangeMessage] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{
+    current?: string;
+    next?: string;
+    confirmation?: string;
+  }>({});
 
   function clearPasswordFields() {
+    setFieldErrors({});
     setCurrentMasterPassword("");
     setNewMasterPassword("");
     setConfirmNewMasterPassword("");
@@ -29,30 +35,33 @@ export function useMasterPasswordChange(
     event.preventDefault();
     setError("");
     setPasswordChangeMessage("");
+    setFieldErrors({});
 
     if (
       !currentMasterPassword ||
       !newMasterPassword ||
       !confirmNewMasterPassword
     ) {
-      setError("Please fill in all password fields.");
+      setFieldErrors({
+        current: !currentMasterPassword ? "Enter your current master password." : undefined,
+        next: !newMasterPassword ? "Enter a new master password." : undefined,
+        confirmation: !confirmNewMasterPassword ? "Confirm the new master password." : undefined,
+      });
       return;
     }
 
     if (!isMasterPasswordLongEnough(newMasterPassword)) {
-      setError(masterPasswordTooShortMessage);
+      setFieldErrors({ next: masterPasswordTooShortMessage });
       return;
     }
 
     if (newMasterPassword !== confirmNewMasterPassword) {
-      setError("The new passwords do not match.");
+      setFieldErrors({ confirmation: "The new passwords do not match." });
       return;
     }
 
     if (currentMasterPassword === newMasterPassword) {
-      setError(
-        "Your new password must be different from your current password.",
-      );
+      setFieldErrors({ next: "Choose a password different from your current password." });
       return;
     }
 
@@ -67,9 +76,11 @@ export function useMasterPasswordChange(
       clearPasswordFields();
       setPasswordChangeMessage("Master password changed successfully.");
     } catch (err) {
-      setError(
-        errorMessage(err, "Unable to change master password. Please try again."),
-      );
+      if (isPasswordRejection(err)) {
+        setFieldErrors({ current: "Incorrect current master password. Try again." });
+      } else {
+        setError("Unable to change the master password. Check your current password and try again.");
+      }
     } finally {
       setChangingMasterPassword(false);
     }
@@ -81,6 +92,12 @@ export function useMasterPasswordChange(
     setError("");
   }
 
+  function updateField(setValue: (value: string) => void, value: string) {
+    setValue(value);
+    if (fieldErrors.current || fieldErrors.next || fieldErrors.confirmation) setFieldErrors({});
+    if (passwordChangeMessage) setPasswordChangeMessage("");
+  }
+
   function resetMasterPasswordChange() {
     clearPasswordFields();
     setPasswordChangeMessage("");
@@ -90,12 +107,13 @@ export function useMasterPasswordChange(
   return {
     showPasswordChangeForm,
     setShowPasswordChangeForm,
+    fieldErrors,
     currentMasterPassword,
-    setCurrentMasterPassword,
+    setCurrentMasterPassword: (value: string) => updateField(setCurrentMasterPassword, value),
     newMasterPassword,
-    setNewMasterPassword,
+    setNewMasterPassword: (value: string) => updateField(setNewMasterPassword, value),
     confirmNewMasterPassword,
-    setConfirmNewMasterPassword,
+    setConfirmNewMasterPassword: (value: string) => updateField(setConfirmNewMasterPassword, value),
     changingMasterPassword,
     passwordChangeMessage,
     setPasswordChangeMessage,
