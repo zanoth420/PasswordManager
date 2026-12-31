@@ -20,10 +20,10 @@ import AppShell from "./components/AppShell";
 import AuthScreen from "./screens/AuthScreen";
 import CredentialDetailsScreen from "./screens/CredentialDetailsScreen";
 import LoadingScreen from "./screens/LoadingScreen";
+import SettingsScreen from "./screens/SettingsScreen";
 import VaultScreen from "./screens/VaultScreen";
 
 type Screen = "loading" | "create" | "unlock" | "vault";
-type VaultPanel = "add" | "backup" | "restore" | "password";
 
 function App() {
   const [screen, setScreen] = useState<Screen>("loading");
@@ -134,21 +134,10 @@ function App() {
   // Automatically lock the vault after five minutes without activity.
   useAutoLock(screen === "vault", handleLock);
 
-  // Opens one vault panel (toggling it closed if requested) and hides the rest.
-  function showPanel(panel: VaultPanel, toggle: boolean) {
-    const isOpen = {
-      add: credentials.showAddForm,
-      backup: backups.showBackupForm,
-      restore: backups.showRestoreForm,
-      password: masterPassword.showPasswordChangeForm,
-    }[panel];
-
-    const open = toggle ? !isOpen : true;
-
-    credentials.setShowAddForm(open && panel === "add");
-    backups.setShowBackupForm(open && panel === "backup");
-    backups.setShowRestoreForm(open && panel === "restore");
-    masterPassword.setShowPasswordChangeForm(open && panel === "password");
+  function resetSettings() {
+    backups.resetBackups();
+    masterPassword.handleCancelPasswordChange();
+    masterPassword.setPasswordChangeMessage("");
   }
 
   if (screen === "loading") {
@@ -211,8 +200,7 @@ function App() {
       onSearchChange={credentials.setSearch}
       onAddClick={() => {
         setError("");
-        backups.setBackupMessage("");
-        showPanel("add", false);
+        credentials.setShowAddForm(true);
       }}
       onCredentialChange={credentials.setNewCredential}
       onCreateCredential={credentials.handleCreateCredential}
@@ -222,55 +210,6 @@ function App() {
         setError("");
       }}
       onOpenCredential={credentials.handleOpenCredential}
-      showBackupForm={backups.showBackupForm}
-      backupPassword={backups.backupPassword}
-      creatingBackup={backups.creatingBackup}
-      backupMessage={backups.backupMessage}
-      onBackupPasswordChange={backups.setBackupPassword}
-      onBackupClick={() => {
-        setError("");
-        backups.setBackupMessage("");
-        showPanel("backup", true);
-      }}
-      onCreateBackup={backups.handleCreateBackup}
-      onCancelBackup={() => {
-        backups.setBackupPassword("");
-        backups.setShowBackupForm(false);
-        setError("");
-      }}
-      showRestoreForm={backups.showRestoreForm}
-      restorePassword={backups.restorePassword}
-      restoringBackup={backups.restoringBackup}
-      onRestorePasswordChange={backups.setRestorePassword}
-      onRestoreClick={() => {
-        setError("");
-        backups.setBackupMessage("");
-        showPanel("restore", true);
-      }}
-      onRestoreBackup={backups.handleRestoreBackup}
-      onCancelRestore={() => {
-        backups.setRestorePassword("");
-        backups.setShowRestoreForm(false);
-        setError("");
-      }}
-      showPasswordChangeForm={masterPassword.showPasswordChangeForm}
-      currentMasterPassword={masterPassword.currentMasterPassword}
-      newMasterPassword={masterPassword.newMasterPassword}
-      confirmNewMasterPassword={masterPassword.confirmNewMasterPassword}
-      changingMasterPassword={masterPassword.changingMasterPassword}
-      passwordChangeMessage={masterPassword.passwordChangeMessage}
-      onCurrentMasterPasswordChange={masterPassword.setCurrentMasterPassword}
-      onNewMasterPasswordChange={masterPassword.setNewMasterPassword}
-      onConfirmNewMasterPasswordChange={
-        masterPassword.setConfirmNewMasterPassword
-      }
-      onPasswordChangeClick={() => {
-        setError("");
-        masterPassword.setPasswordChangeMessage("");
-        showPanel("password", true);
-      }}
-      onChangeMasterPassword={masterPassword.handleChangeMasterPassword}
-      onCancelPasswordChange={masterPassword.handleCancelPasswordChange}
     />
   );
 
@@ -279,6 +218,15 @@ function App() {
       onLock={handleLock}
       error={error}
       detailId={credentials.selectedCredentialId}
+      onResetSettings={resetSettings}
+      settings={
+        <SettingsScreen
+          backups={backups}
+          masterPassword={masterPassword}
+          error={error}
+          onReset={resetSettings}
+        />
+      }
       onBack={credentials.handleBackToList}
       navigatingDisabled={
         credentials.openingCredentialId !== null ||
@@ -293,13 +241,11 @@ function App() {
       }}
       onUseGeneratedPassword={(generatedPassword) => {
         setError("");
-        backups.setBackupMessage("");
-        masterPassword.setPasswordChangeMessage("");
         credentials.setNewCredential((current) => ({
           ...current,
           password: generatedPassword,
         }));
-        showPanel("add", false);
+        credentials.setShowAddForm(true);
       }}
     >
       {workspace}
