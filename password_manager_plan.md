@@ -1,10 +1,10 @@
 # Password Manager — Project Source of Truth
 
-**Status:** P5 verification complete except the independent security review; not suitable as the sole store for real passwords yet  
+**Status:** Windows UI redesign complete through UI P4. The independent security review remains outstanding. Keep another primary store for real passwords.
 **Platform:** Windows desktop  
 **Stack:** Tauri 2, React + TypeScript, Rust, SQLite  
 **Repository:** `PasswordManager`  
-**Last reviewed:** 2026-11-17
+**Last reviewed:** 2027-01-01
 
 > This is the single authoritative project document. It contains the product scope, security architecture, implementation status, decisions, and next steps. Do not maintain a second overlapping roadmap or technical progress document; update this file when implementation or priorities change. (It replaces the older `password_manager_development_plan.md`, which has been removed.)
 
@@ -13,6 +13,8 @@
 Build a small, local-first Windows password manager as a security-focused learning and portfolio project. Vault data stays on the local machine. There is no cloud sync, online account, or online authentication.
 
 The first useful release is a text-only credential vault. Keep the product deliberately small: reliable storage, recovery, and a defensible application security boundary matter more than convenience extras.
+
+The owner intends to use the app personally first and may consider open-source and commercial distribution later. Core functionality must remain available without purchasing additional hardware. Physical security keys are an option for future discussion as an additional layer of protection.
 
 **Important use limitation:** Core features, the P0 hardening baseline, and the P5 verification work (dependency review, security tests, Argon2id benchmark, schema versioning, internal security review, installer build) are complete. The **independent security review has not happened**. The internal review was done by the same author/reviewer, so it is not independent and does not certify the application. Until an independent review is done and its findings addressed, keep an established password manager such as KeePassXC as the primary store and do not use this application as the only copy of real passwords. Passing project tests is not a security certification.
 
@@ -60,16 +62,12 @@ Do not add dependencies without a clear need. No dependencies were added, remove
 
 ### Frontend structure
 
-The frontend has no UI library; all styling is plain CSS built on shared design tokens.
-
-- `src/styles/theme.css`: colour/spacing tokens (CSS variables) plus shared `btn`, `field`, `panel`, and `message` classes. All screens use these; do not introduce one-off colours or button styles.
-- `src/App.css`: layout and screen-specific styles.
-- `src/screens/`: `AuthScreen`, `LoadingScreen`, `VaultScreen`, `CredentialDetailsScreen`.
-- `src/components/`: reusable pieces (`TopBar`, `Brand`, `TextField`, `FormPanel`, `FormActions`, `Message`, `EmptyState`, `CredentialIcon`, `CredentialCard`, `CredentialForm`) and feature panels (`BackupForm`, `RestoreForm`, `ChangeMasterPasswordForm`, `PasswordGenerator`).
-- `src/hooks/`: `useCredentials`, `useBackups`, `useMasterPasswordChange`, `useClipboard`, `useAutoLock`.
-- `src/utils/errors.ts`: `errorMessage()` helper for Tauri command errors.
-- `src/utils/passwordPolicy.ts`: 12-character master-password minimum, mirroring the authoritative Rust check.
-- `App.tsx` owns screen selection, unlock/lock (including the startup lock described in §3.4), and wiring between hooks and screens.
+- `src/App.tsx` owns loading, vault discovery, creation, unlock and lock. It wires the hooks to the screens and selects the credential list or details. `AppShell` owns navigation within the unlocked session and the list scroll position.
+- `src/screens/` contains `LoadingScreen`, `AuthScreen`, `VaultScreen` (All passwords), `CredentialDetailsScreen` and `SettingsScreen`. The shell renders `PasswordGenerator` directly in its own workspace.
+- `src/components/` contains the shell, `TopBar` and shared `Brand`, credential cards and icons, the add/edit `CredentialForm`, and forms for password changes, backups and restore. Shared controls include `TextField`, `PasswordField`, form panels and actions, messages and empty states.
+- `src/hooks/` separates credential operations (`useCredentials`), backup and restore (`useBackups`), master-password changes (`useMasterPasswordChange`), clipboard handling (`useClipboard`) and inactivity locking (`useAutoLock`).
+- `src/utils/passwordPolicy.ts` mirrors the Rust minimum for new master passwords. `passwordFeedback.ts` provides length and confirmation feedback and recognises specific password rejection messages. `errors.ts` formats Tauri errors for callers that use it.
+- Styling uses plain CSS. `src/styles/theme.css` defines shared tokens and controls, `src/App.css` defines responsive shell and screen layouts, and `src/components/PasswordGenerator.css` styles the Generator.
 
 ## 3. Security architecture
 
@@ -88,7 +86,7 @@ The frontend has no UI library; all styling is plain CSS built on shared design 
 - `SUPPORTED_ARGON2_PARAMS` = [64 MiB/t=3/p=1, 256 MiB/t=4/p=1]. Each key record stores its own parameters, and **unlock derives with the stored parameters** after checking them against this list. Anything not on the list is rejected before derivation, so a modified database cannot request an arbitrarily expensive derivation. `derive_wrapping_key` itself also refuses unsupported parameters.
 - Never remove an entry from the supported list while vaults or backups may still use it. To change the default, add the new setting to the list and point `CURRENT_ARGON2_PARAMS` at it.
 - A master-password change writes the current parameters, which also upgrades older records.
-- Trade-off of the 64 MiB choice: each password guess costs an attacker about 5.4× less than with 256 MiB. It is still above the OWASP Argon2id minimum (19 MiB, t=2, p=1) and equal to the RFC 9106 memory-constrained recommendation (64 MiB, t=3). Master-password strength therefore matters.
+- The 256 MiB setting took about 5.4× as long per derivation on the benchmark machine (§9.2). The 64 MiB default exceeds the OWASP minimum cited in P5 (19 MiB, t=2, p=1) and matches the memory and iteration counts of the RFC 9106 memory-constrained recommendation. Master-password strength matters with either setting.
 
 **Master-password policy:** a new master password (vault creation or password change) must be at least **12 characters**, counted as characters rather than bytes. This is enforced in Rust (`vault::validate_new_master_password`) and mirrored in the UI. Unlocking never checks length, so existing vaults with shorter passwords still open.
 
@@ -233,7 +231,7 @@ Registered commands (13): `create_vault`, `get_existing_vault`, `unlock_vault`, 
 - [x] Verify restore password against the vault inside the backup.
 - [x] Preserve the current database during replacement and support rollback/recovery.
 - [x] Bound backup-file reads and reject oversized files.
-- [x] Change master password by rewrapping the same DEK, with a UI on the vault screen.
+- [x] Change master password by rewrapping the same DEK. The current form is in Settings → Security.
 - [x] Test wrong passwords, tampered/invalid backups, database replacement, and rollback.
 
 ### P3 — Session protection
@@ -265,7 +263,7 @@ Clipboard clearing is best effort: another process may read the clipboard before
 **Done and visually checked (2026-11-17).**
 
 - [x] Single design system (`styles/theme.css`); consistent top bar; danger styling for delete actions.
-- [x] Vault header and secondary toolbar reorganised; generator collapsed by default.
+- [x] Reorganised the vault header and secondary toolbar. At this checkpoint the Generator was collapsible. UI P1 subsequently gave it a dedicated workspace.
 - [x] Reusable components; one `CredentialForm` for add and edit.
 - [x] Clipboard, auto-lock, and master-password-change logic moved from `App.tsx` into hooks.
 
@@ -285,6 +283,7 @@ Clipboard clearing is best effort: another process may read the clipboard before
 
 - Decide F5-02 (recovery-copy retention): keep only the newest copy and/or delete copies on master-password change.
 - Independent security review, then address its findings.
+- Discuss future security priorities separately with the owner. Evaluating stronger Argon2id settings requires further benchmarks, agreement on acceptable unlock latency and a compatibility plan (§3.1).
 - Code-sign the installer (unsigned builds trigger SmartScreen warnings).
 - Test the installer on a clean Windows machine; install and test the NSIS installer.
 - Possible future improvements: Rust-side copy/clear of passwords (removes JavaScript plaintext and the clipboard read permission); backend-enforced idle timeout and lock on Windows sleep/session lock; single-instance enforcement (would need the single-instance plugin, a new dependency); user-facing error screen for an unsupported database version; exclude uppercase `I` from ambiguous characters.
@@ -298,7 +297,24 @@ Clipboard clearing is best effort: another process may read the clipboard before
 - Multi-vault UI: under consideration as a post-P5 project (§1).
 - Cloud sync, online accounts, browser extensions/autofill, imports, exports, and sharing remain out of scope unless explicitly reconsidered.
 
-## 8. Implementation status — 2026-11-17
+### Completed Windows UI redesign — 2026-12-31
+
+UI P1–P4 identify the four redesign commits. The original development milestones above retain their P0–P5 numbering.
+
+| UI checkpoint | Implemented behavior |
+|---|---|
+| UI P1 — Authenticated AppShell (`9b75b64`) | A shared header and persistent navigation surround the unlocked workspaces. The current header shows the Vault brand, an Unlocked indicator and a lock button. On wide windows, Lock vault also sits at the foot of the sidebar. At compact widths, navigation becomes a row and the header lock stays available. Generator has a dedicated workspace with actions to copy a password or prefill a new credential. |
+| UI P2 — Credential cards and details (`60166f2`) | All passwords uses a compact vertical list of button cards with hover and visible keyboard-focus feedback. Each shows a title and one secondary line, preferring username over website. The width-constrained details view groups Account, Password and Notes, with reveal and copy controls. The workspace scrolls independently of navigation. Returning to the list restores its offset within the unlocked session. Using a generated password opens the new-credential form with its field in view. |
+| UI P3 — Settings and tools (`8227c08`) | Settings collects maintenance operations previously on the vault screen. Security opens the master-password change form. Backups offers encrypted backup creation and restore. Restore begins in Settings and locks the session before invoking the backend restore command. About displays the application version imported from `src-tauri/tauri.conf.json`. |
+| UI P4 — Authentication redesign (`fc42596`) | Create and unlock fill the window with an indigo Vault branding panel and an independently scrolling form. On narrow windows the brand becomes a compact header. The outer layout contains overflow, keeping fields and actions reachable in short windows. |
+
+After the startup lock, vault discovery selects creation for a new database or unlock for an existing vault. Both forms autofocus the master-password field. Creation gives live length and confirmation feedback and warns that the master password cannot be recovered. Unlock accepts a nonempty password of any length. Missing or invalid inputs have field-level feedback. The current Rust unlock command returns a generic failure, which the form presents as an alert.
+
+`PasswordField` provides show/hide controls in authentication, credential add/edit and master-password change. Toggling preserves the caret and focus. Key events detect Caps Lock and display a warning by the field. Backup and restore keep their existing masked inputs.
+
+**Redesign verification.** The owner manually verified authentication, scrolling and list restoration, responsive layouts, credential operations, Generator, Settings, master-password changes, encrypted backups and restore on Windows. The owner also reported successful frontend builds and verified that separating Settings (UI P3) from authentication (UI P4) preserved the final source. Git records the two checkpoints as consecutive commits. The build and source comparisons are distinct from the manual UI checks. The dated Rust tests, audits and installer checks below belong to P5.
+
+## 8. Historical implementation status — 2026-11-17 (P5)
 
 | Area | Status | Evidence / notes |
 |---|---|---|
@@ -341,7 +357,7 @@ Pushed to `origin/main`:
 - `fb05c42`, `5caa6da`, `f5bc959` — frontend cleanup (P4.5).
 - Earlier: `c63d5cb`, `bc613b5`, `d4dc676`, `2a5c293`, `02c3165`, `8727220`, `3d6865b`, `3a5004f`, `680b1cf`, `e087068`.
 
-This document replacing `password_manager_development_plan.md` is a separate, not yet committed change.
+After that checkpoint, commit `2795a85` replaced `password_manager_development_plan.md` with this document.
 
 ## 9. P5 verification record
 
